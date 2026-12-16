@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the newest build from dist/ without installing it.
+# Run the newest build from dist/ without installing it. On Windows: run_release.cmd
 set -e
 cd "$(dirname "$0")/.."
 if [ "$(uname)" = Darwin ]; then

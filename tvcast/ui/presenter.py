@@ -21,6 +21,9 @@ if sys.platform == "darwin":
     # Without this permission macOS blocks the search without an error
     NO_TV += (" Also allow TV Cast in System Settings › Privacy & Security › Local Network, "
               "then press Find TVs.")
+elif sys.platform == "win32":
+    NO_TV += (" If Windows asked whether to allow TV Cast on networks, allow it on private "
+              "networks, and make sure this network is private, then press Find TVs.")
 
 
 class Presenter:
@@ -360,7 +363,7 @@ class Presenter:
                   if item.tracks.subtitle_file]
         try:
             path.write_text(build_report(self._logs.text() if self._logs else "", films,
-                                         Path.home()))
+                                         Path.home()), encoding="utf-8")
             return True
         except OSError as ex:
             self._window.show_notice(f"Can't save the report: {ex.strerror}")

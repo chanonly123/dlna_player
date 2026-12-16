@@ -1,6 +1,7 @@
 """Runs one playback at a time and reports its status."""
 import asyncio
 import logging
+import sys
 import time
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, replace
@@ -13,6 +14,11 @@ log = logging.getLogger(__name__)
 
 STOPPED = {TvState.STOPPED, TvState.EMPTY}
 BEFORE_END = 5.0  # seconds: jumping to the very end can stop or confuse a TV
+NOT_ASKED = ("Check your TV: it may be asking you to allow this device. "
+             "If it isn't, unplug it for a minute and try again")
+if sys.platform == "win32":  # the TV downloads from us, which the firewall can block
+    NOT_ASKED += (". Windows must allow TV Cast on this network, and the network must be set "
+                  "to private")
 
 
 async def undisturbed(work: Coroutine) -> None:
@@ -347,8 +353,7 @@ class PlaybackController:
                 raise TvCastError("The TV has stopped responding. Unplug it for a minute, "
                                   "then press Play to continue from here")
             elif not self._has_played and waited > self._timing.approve_hint:
-                self._update(message="Check your TV: it may be asking you to allow this device. "
-                                     "If it isn't, unplug it for a minute and try again")
+                self._update(message=NOT_ASKED)
             if waited > self._timing.start_timeout:
                 raise TvCastError("The TV didn't start playing")
             await asyncio.sleep(self._timing.poll)

@@ -19,8 +19,7 @@ python3 -m venv .venv                      # needs python3-venv
 .venv/bin/python -m tvcast
 ```
 
-On Windows, use `py -m venv .venv` and `.venv\Scripts\python.exe` instead. Windows is not tested
-yet and has no package; the computer isn't kept awake there.
+On Windows, use `py -m venv .venv` and `.venv\Scripts\python.exe` instead.
 
 Films that aren't 16:9 are converted while playing, with black bars, because some TVs stretch them.
 If yours doesn't, turn off **Prevent stretching**. Subtitle files named after the video, such as
@@ -31,10 +30,13 @@ wrong, **Report a problem…** saves the log of the last day as a text file you 
 
 The TV streams from this computer, so keep the app open while watching. The first
 time, the TV may ask you to allow this device. macOS also asks to allow TV Cast on the local
-network; without that, it can't find the TV.
+network; without that, it can't find the TV. Windows asks whether TV Cast may use the network:
+allow it on private networks, and make sure your home network is set to private, or the TV can't
+download the video.
 
 In VS Code, choose a configuration in **Run and Debug**, then press F5. No extension is needed.
-`packaging/run_release.sh` runs the newest build without installing it (Linux and macOS).
+`packaging/run_release.sh` runs the newest build without installing it (`run_release.cmd` on
+Windows).
 
 ## Build the package
 
@@ -52,12 +54,18 @@ python3 packaging/build_macos.py
 open dist/tvcast_0.1.0_macos_arm64.dmg
 ```
 
+On Windows, then unzip it anywhere and start `TV Cast.exe`:
+
+```bash
+py packaging/build_windows.py
+```
+
 See [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ## Test
 
 ```bash
-.venv/bin/python -m unittest
+.venv/bin/python -m unittest        # Windows: .venv\Scripts\python.exe -m unittest
 ```
 
 Tests use a fake TV and never touch a real one.

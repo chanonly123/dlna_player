@@ -2,6 +2,7 @@
 import asyncio
 import itertools
 import logging
+import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -14,6 +15,20 @@ log = logging.getLogger(__name__)
 
 # start(first, count, pattern) -> job writing files named by `pattern`
 StartJob = Callable[[int, int, str], Awaitable[FfmpegJob]]
+
+
+async def finish_in_thread(function, *args) -> None:
+    """Run in a thread, which can't be stopped: when cancelled, wait until it is done.
+
+    Otherwise its files are still open while the cancelled run deletes them, which
+    Windows refuses.
+    """
+    work = asyncio.ensure_future(asyncio.to_thread(function, *args))
+    try:
+        await asyncio.shield(work)
+    except asyncio.CancelledError:
+        await asyncio.wait([work])
+        raise
 
 
 class SegmentStore:
@@ -183,9 +198,9 @@ class SegmentConverter:
             await self._ended(first, first + count)
         finally:
             await job.stop()
-            for leftover in folder.glob("*"):
-                leftover.unlink()
-            folder.rmdir()
+            # Something else may still have a file open on Windows, such as a virus scanner.
+            # The workspace is deleted at the end anyway
+            shutil.rmtree(folder, ignore_errors=True)
 
     async def _collect(self, folder: Path, finished: bool, end: int) -> None:
         """Take the files ffmpeg has finished: all but the newest."""
@@ -195,11 +210,13 @@ class SegmentConverter:
                 return
             if not finished and not (folder / f"{self._next + 1}.ts").exists():
                 return
-            raw = await asyncio.to_thread(path.read_bytes)
-            await asyncio.to_thread(self._store.put, self._next, raw)
-            path.unlink()
+            await finish_in_thread(self._take, path, self._next)
             self._next += 1
             await self._notify()
+
+    def _take(self, path: Path, number: int) -> None:
+        self._store.put(number, path.read_bytes())
+        path.unlink()
 
     async def _ended(self, first: int, end: int) -> None:
         """Fill holes, where the film has no pictures, so nobody waits for them."""

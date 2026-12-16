@@ -15,6 +15,33 @@ def inhibit_command(platform: str = sys.platform) -> list[str] | None:
     return None
 
 
+def sleep_inhibitor():
+    if sys.platform == "win32":
+        import ctypes
+        set_state = ctypes.WinDLL("kernel32").SetThreadExecutionState
+        set_state.argtypes, set_state.restype = [ctypes.c_uint32], ctypes.c_uint32
+        return WindowsInhibitor(set_state)
+    return CommandInhibitor(inhibit_command())
+
+
+class WindowsInhibitor:
+    """Windows keeps a request per thread, and forgets it when the thread ends.
+
+    acquire and release run on the engine's thread, which lives as long as the app.
+    """
+    CONTINUOUS, SYSTEM_REQUIRED = 0x80000000, 0x00000001
+
+    def __init__(self, set_state):
+        self._set_state = set_state
+
+    async def acquire(self) -> None:
+        # The screen may still turn off: the film is on the TV
+        self._set_state(self.CONTINUOUS | self.SYSTEM_REQUIRED)
+
+    async def release(self) -> None:
+        self._set_state(self.CONTINUOUS)
+
+
 class CommandInhibitor:
     def __init__(self, command: list[str] | None):
         self._command = command

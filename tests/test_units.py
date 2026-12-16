@@ -5,13 +5,14 @@ import sys
 import time
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from tvcast.container import remove_stale_workspaces
+from tvcast.container import cache_dir, remove_stale_workspaces, settings_path
 from tvcast.dlna.description import parse_description
 from tvcast.dlna.careful import CarefulRenderer
 from tvcast.dlna.renderer import didl
 from tvcast.dlna.timecode import from_timecode, to_timecode
+from tvcast.engine.inhibitor import WindowsInhibitor
 from tvcast.media.buffering import BufferPolicy
 from tvcast.media.probe import parse_info
 from tvcast.media.subtitles import decode, files_beside
@@ -196,7 +197,8 @@ class Units(unittest.TestCase):
         log = ("ffmpeg failed: /home/me/Films/It's: secret (2020).mkv: Invalid data\n"
                "/home/me/Old one.mkv: gone\n/media/me/USB/Other film.mkv: gone\n"
                "Can't send http://192.168.1.2:4/abcdefghijklmn_-/video.ts\njump to 5\n")
-        text = build_report(log, [Path("/home/me/Films/It's: secret (2020).mkv")], Path("/home/me"))
+        home = PurePosixPath("/home/me")  # as on Linux, also when testing elsewhere
+        text = build_report(log, [home / "Films/It's: secret (2020).mkv"], home)
         for word in ("secret", "Old one", "Other film", "/me", "abcdefgh"):
             self.assertNotIn(word, text)
         self.assertIn("jump to 5", text)
@@ -218,6 +220,18 @@ class Units(unittest.TestCase):
                 (Path(folder) / f"work-{pid}").mkdir()
             remove_stale_workspaces(Path(folder))
             self.assertEqual([p.name for p in Path(folder).iterdir()], [f"work-{os.getpid()}"])
+
+    def test_windows_inhibitor_asks_and_releases(self):
+        calls = []
+        inhibitor = WindowsInhibitor(calls.append)
+        asyncio.run(inhibitor.acquire())
+        asyncio.run(inhibitor.release())
+        self.assertEqual(calls, [0x80000001, 0x80000000])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_windows_folders_are_local_and_roaming(self):
+        self.assertIn("Local", str(cache_dir()))
+        self.assertIn("Roaming", str(settings_path()))
 
     def test_subtitle_encodings(self):
         self.assertEqual(decode("தமிழ்".encode()), "தமிழ்")

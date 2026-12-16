@@ -28,11 +28,14 @@ class LogFolder:
     def delete_old(self) -> None:
         for path in self.files():
             if path.stat().st_mtime < time.time() - KEEP:
-                path.unlink(missing_ok=True)
+                try:
+                    path.unlink(missing_ok=True)
+                except PermissionError:
+                    pass  # Windows: still open in another window of the app
 
     def text(self) -> str:
         self.delete_old()
-        return "\n".join(f"--- {path.name}\n{path.read_text(errors='replace')}"
+        return "\n".join(f"--- {path.name}\n{path.read_text(encoding='utf-8', errors='replace')}"
                          for path in self.files() if path.stat().st_size)
 
     def start(self) -> None:
@@ -40,7 +43,7 @@ class LogFolder:
             self._folder.mkdir(parents=True, exist_ok=True)
             self.delete_old()
             handler = _HourlyFile(self)
-            self._crashes = open(self._folder / CRASHES, "a")
+            self._crashes = open(self._folder / CRASHES, "a", encoding="utf-8")
         except OSError:
             return  # the app works without a log
         handler.setFormatter(logging.Formatter("%(asctime)s.%(msecs)03d %(name)s: %(message)s",

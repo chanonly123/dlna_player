@@ -3,12 +3,16 @@ import asyncio
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import time
 from collections import deque
 from pathlib import Path
 
 from ..models import TvCastError
+
+# A window without a console, as when installed, would open one for every ffmpeg
+HIDDEN = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
 
 def find_ffmpeg() -> str:
@@ -76,7 +80,8 @@ class FfmpegJob:
     def lower_priority(self) -> None:
         """Let conversions, which can't wait, go first."""
         if sys.platform == "win32":
-            return  # no setpriority there
+            _lower_windows_priority(self._process.pid)
+            return
         try:
             os.setpriority(os.PRIO_PROCESS, self._process.pid, 19)
         except OSError:
@@ -96,6 +101,17 @@ class FfmpegJob:
         await self.wait()
 
 
+def _lower_windows_priority(pid: int) -> None:
+    import ctypes
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    if handle := kernel.OpenProcess(0x0200, False, pid):  # SET_INFORMATION
+        kernel.SetPriorityClass(handle, 0x40)  # IDLE_PRIORITY_CLASS, like nice 19
+        kernel.CloseHandle(handle)
+
+
 class Ffmpeg:
     def __init__(self, executable: str):
         self._executable = executable
@@ -105,7 +121,7 @@ class Ffmpeg:
             self._executable, "-hide_banner", "-v", "error", "-nostats",
             "-progress", "pipe:1", "-y", *args, cwd=cwd,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE)
+            stderr=asyncio.subprocess.PIPE, **HIDDEN)
         return FfmpegJob(process)
 
     async def run(self, args: list[str], cwd: Path | None = None, background=False) -> None:
@@ -125,6 +141,6 @@ class Ffmpeg:
         process = await asyncio.create_subprocess_exec(
             self._executable, "-hide_banner", "-i", str(path),
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.PIPE)
+            stderr=asyncio.subprocess.PIPE, **HIDDEN)
         _, err = await process.communicate()
         return err.decode(errors="replace")

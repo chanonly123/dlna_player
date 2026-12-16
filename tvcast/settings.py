@@ -22,7 +22,7 @@ class SettingsStore:
 
     def load(self) -> Settings:
         try:
-            data = json.loads(self._path.read_text())
+            data = json.loads(self._path.read_text(encoding="utf-8"))
             device = Device(**data["device"]) if data.get("device") else None
             return Settings(device, [self._item(i) for i in data.get("items", [])],
                             data.get("current_id"), data.get("keep_shape", True))
@@ -36,7 +36,7 @@ class SettingsStore:
                 "keep_shape": settings.keep_shape}
         self._path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(data, indent=2, default=str))
+        temporary.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
         os.replace(temporary, self._path)
 
     @staticmethod

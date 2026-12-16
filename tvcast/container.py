@@ -17,7 +17,7 @@ from .dlna.discovery import DeviceDiscovery, SsdpFinder, VidaaFinder
 from .dlna.renderer import DlnaRenderer
 from .dlna.soap import SoapClient
 from .engine.controller import PlaybackController
-from .engine.inhibitor import CommandInhibitor, inhibit_command
+from .engine.inhibitor import sleep_inhibitor
 from .media.buffering import BufferPolicy
 from .media.ffmpeg import Ffmpeg, find_ffmpeg
 from .media.previews import FramePreviews
@@ -33,14 +33,22 @@ APP_ID = "tvcast"
 def cache_dir() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library/Caches" / APP_ID
+    if sys.platform == "win32":  # not roaming: it holds gigabytes of converted video
+        return _windows_folder("LOCALAPPDATA", "AppData/Local") / APP_ID / "cache"
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / APP_ID
 
 
 def settings_path() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library/Application Support" / APP_ID / "settings.json"
+    if sys.platform == "win32":
+        return _windows_folder("APPDATA", "AppData/Roaming") / APP_ID / "settings.json"
     return (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
             / APP_ID / "settings.json")
+
+
+def _windows_folder(variable: str, fallback: str) -> Path:
+    return Path(os.environ.get(variable) or Path.home() / fallback)
 
 
 @dataclass
@@ -79,7 +87,7 @@ async def build_engine(cache: Path | None = None, ffmpeg_path: str | None = None
     ])
     controller = PlaybackController(
         lambda device: CarefulRenderer(DlnaRenderer(device, soap)), planner, server,
-        CommandInhibitor(inhibit_command()))
+        sleep_inhibitor())
     discovery = DeviceDiscovery([SsdpFinder(), VidaaFinder()], DescriptionLoader(http))
     previews = FramePreviews(ffmpeg, (cache or cache_dir()) / "previews",
                              lambda: controller.is_busy)
@@ -104,9 +112,13 @@ def pid_exists(pid: int) -> bool:
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenProcess.restype = ctypes.c_void_p
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
         if handle := kernel.OpenProcess(0x1000, False, pid):  # QUERY_LIMITED_INFORMATION
+            # A process that has ended can still be opened while anyone holds a handle to it
+            code = ctypes.c_ulong()
+            known = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
             kernel.CloseHandle(handle)
-            return True
+            return not known or code.value == 259  # STILL_ACTIVE
         return ctypes.get_last_error() == 5  # ACCESS_DENIED: it exists
     try:
         os.kill(pid, 0)

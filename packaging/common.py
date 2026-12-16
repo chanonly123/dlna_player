@@ -1,4 +1,4 @@
-"""Build steps shared by build_deb.py and build_macos.py."""
+"""Build steps shared by the build_*.py scripts."""
 import hashlib
 import os
 import re
@@ -47,16 +47,27 @@ def install_app(home: Path, python_url: str, python_sha256: str) -> Path:
     """Put Python, the dependencies and the app in `home`. Return site-packages."""
     with tarfile.open(fetch_python(python_url, python_sha256)) as archive:
         archive.extractall(home, filter="data")  # creates home/python
-    python = home / "python/bin/python3"
+    python = python_in(home / "python")
     step("Installing dependencies")
     subprocess.run([python, "-I", "-m", "pip", "install", "--quiet", "--no-deps", "--no-compile",
                     "--only-binary=:all:", "--require-hashes", "--disable-pip-version-check",
+                    "--no-warn-script-location",
                     "--cache-dir", BUILD / "pip", "-r", PACKAGING / "requirements.lock"],
                    check=True)
-    site = next((home / "python/lib").glob("python3.*/site-packages"))
+    site = site_packages(home / "python")
     shutil.copytree(ROOT / "tvcast", site / "tvcast",
                     ignore=shutil.ignore_patterns("__pycache__"))
     return site
+
+
+def python_in(prefix: Path) -> Path:
+    return prefix / ("python.exe" if sys.platform == "win32" else "bin/python3")
+
+
+def site_packages(prefix: Path) -> Path:
+    if sys.platform == "win32":
+        return prefix / "Lib/site-packages"
+    return next((prefix / "lib").glob("python3.*/site-packages"))
 
 
 def remove(*paths: Path) -> None:
@@ -95,6 +106,12 @@ def check_engine(python: Path) -> None:
             "asyncio.run(engine())\n"
             "asyncio.run(Ffmpeg(find_ffmpeg()).run(['-f', 'lavfi', '-i', 'testsrc=d=1',"
             " '-c:v', 'libx264', '-f', 'null', '-']))\n")
-    environment = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/"),
-                   "QT_QPA_PLATFORM": "offscreen"}
+    if sys.platform == "win32":
+        system = os.environ["SYSTEMROOT"]
+        environment = {"SYSTEMROOT": system, "PATH": rf"{system}\System32;{system}",
+                       "USERPROFILE": os.environ["USERPROFILE"], "TEMP": os.environ["TEMP"],
+                       "TMP": os.environ["TEMP"]}
+    else:
+        environment = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/")}
+    environment["QT_QPA_PLATFORM"] = "offscreen"
     subprocess.run([python, "-I", "-B", "-c", code], check=True, env=environment)

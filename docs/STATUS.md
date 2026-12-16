@@ -4,8 +4,10 @@ Last updated: 2026-12-16. Update this file at the end of every session.
 
 ## Now
 
-Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. Next:
-**install the packages and use them**, then decide how to publish it.
+Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. On
+Windows it runs from source and its tests pass; the Windows `.zip` build is written but its
+launcher was never compiled (see Next). Next: **install the packages and use them**, then decide
+how to publish it.
 
 ## Done
 
@@ -40,8 +42,9 @@ Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.d
 | Arrow keys: volume and 10-second jumps | Yes | **Not confirmed** |
 | Standalone `.deb` | Tests pass inside it | Install only simulated |
 | macOS app and `.dmg` (Apple silicon) | Playback tests pass with its Python and ffmpeg; the app opens and closes | Yes, from macOS 26: starts mid-film and jumps |
-| Windows, from source | **Never run**; only known crashes removed | **No** |
-| Keep computer awake | No | No |
+| Windows, from source | All pass (Windows 11, 2026-12-16) | **No** |
+| Windows `.zip` with `TV Cast.exe` | Every step but compiling the launcher ran; the app starts from that layout | **No** |
+| Keep computer awake | Windows only | No |
 
 ## Next
 
@@ -55,7 +58,10 @@ Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.d
 7. [x] macOS: play on the TV with the app (2026-12-16)
 8. [ ] macOS: sign with a Developer ID and notarize (see PACKAGING.md), then try it on another Mac,
        ideally with macOS 14 or 15. An Intel build is prepared but was never made
-9. [ ] Windows: run the tests there, keep the computer awake, then decide about a package
+9. [x] Windows: run the tests there, keep the computer awake (2026-12-16)
+10. [ ] Windows: build the `.zip`. Compiling `TV Cast.exe` needs the Zig download, which wasn't
+        allowed yet. Then play on the TV, and check the firewall question names TV Cast
+11. [ ] Windows: an installer with a Start menu entry, and signing, if the `.zip` is not enough
 
 ### Online subtitle search
 
@@ -83,7 +89,12 @@ file, so playback needs no changes. Searching sends the film's name to the servi
 ## Known limits
 
 - Converting a full film with subtitles can take a few GB in `~/.cache/tvcast`, deleted when
-  playback stops (`~/Library/Caches/tvcast` on macOS). About 2 GB per hour must be free to begin.
+  playback stops (`~/Library/Caches/tvcast` on macOS, `%LOCALAPPDATA%\tvcast\cache` on
+  Windows). About 2 GB per hour must be free to begin.
+- Windows: the TV downloads from this computer, so the firewall must allow TV Cast and the
+  network must be private. The app says so when the TV doesn't ask for the video.
+- Windows can't pause a conversion that is being replaced, so it is stopped instead and redone
+  if needed.
 - Duration comes from ffmpeg. If a subtitle track outlasts the video, the seek bar is too long.
 - The bundled ffmpeg is a GPL build. Sharing the app means following the GPL.
 
@@ -103,10 +114,15 @@ file, so playback needs no changes. Searching sends the film's name to the servi
 ## Finding problems
 
 The app logs commands to the TV, jumps, downloads and conversions to `~/.cache/tvcast/`
-(`~/Library/Caches/tvcast/` on macOS):
+(`~/Library/Caches/tvcast/` on macOS, `%LOCALAPPDATA%\tvcast\cache\` on Windows):
 `tvcast.log`, older hours as `tvcast.log.<date>`, and `crash.log`. Files are deleted a day after
 their last line. "Report a problem…" saves them as one text file, without film names, folders
 and links (`report.py`).
+
+Fixed on 2026-12-16, found by running the tests on Windows: a jump during a conversion could
+end it with "The process cannot access the file", because a cancelled run deleted a segment
+still being read (`finish_in_thread` in `segments.py`). Reports and logs are read and written
+as UTF-8, which Windows doesn't do by default.
 
 Fixed on 2026-12-15: pressing Play while a failed playback was still being cleaned up left its
 conversion running until the app closed, at about half the speed for everything else. Cleaning

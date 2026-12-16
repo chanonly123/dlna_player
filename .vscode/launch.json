@@ -1,7 +1,7 @@
 {
     // "node-terminal" is built into VS Code and just runs a command, so no extension is
     // needed. Breakpoints in Python files need the "Python Debugger" extension instead.
-    // "osx" and "windows" replace the command on those systems. There is no Windows package yet.
+    // "osx" and "windows" replace the command on those systems.
     "version": "0.2.0",
     "configurations": [
         {
@@ -10,7 +10,7 @@
             "request": "launch",
             "command": "./packaging/run_release.sh",
             "windows": {
-                "command": "echo 'There is no Windows package yet. Use: TV Cast (source code)'"
+                "command": "packaging\\run_release.cmd"
             },
             "cwd": "${workspaceFolder}"
         },
@@ -25,7 +25,7 @@
             "cwd": "${workspaceFolder}"
         },
         {
-            "name": "Build release (.deb on Linux, .dmg on macOS)",
+            "name": "Build release (.deb on Linux, .dmg on macOS, .zip on Windows)",
             "type": "node-terminal",
             "request": "launch",
             "command": "python3 packaging/build_deb.py",
@@ -33,7 +33,7 @@
                 "command": "python3 packaging/build_macos.py"
             },
             "windows": {
-                "command": "echo 'There is no Windows package yet. Use: TV Cast (source code)'"
+                "command": ".venv\\Scripts\\python.exe packaging\\build_windows.py"
             },
             "cwd": "${workspaceFolder}"
         },

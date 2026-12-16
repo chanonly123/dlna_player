@@ -1,0 +1,27 @@
+TV Cast
+Copyright: TV Cast contributors
+Licence: GPL-3.0-or-later, see LICENSE.txt next to this file
+
+This app bundles other projects' software. The licence files of the Python packages
+are in python/Lib/site-packages/*.dist-info.
+
+FFmpeg @FFMPEG@ (python/Lib/site-packages/imageio_ffmpeg/binaries)
+Copyright: The FFmpeg developers and the authors of its libraries
+Licence: GPL-3.0-or-later
+Build as distributed in the imageio-ffmpeg Python package.
+Source: https://github.com/FFmpeg/FFmpeg and https://github.com/imageio/imageio-binaries
+
+Qt, PySide6 and Shiboken (python/Lib/site-packages/PySide6 and shiboken6)
+Copyright: The Qt Company Ltd. and other contributors
+Licence: LGPL-3.0, https://www.gnu.org/licenses/lgpl-3.0.html
+Unused parts are left out.
+Source: https://code.qt.io/
+
+Python (python, and python3*.dll next to TV Cast.exe)
+Copyright: Python Software Foundation and others
+Licence: PSF-2.0, https://docs.python.org/3/license.html
+Source: https://github.com/astral-sh/python-build-standalone
+
+Microsoft Visual C++ runtime (next to TV Cast.exe, and in python/Lib/site-packages/PySide6)
+Copyright: Microsoft Corporation
+Licence: distributable code under the Visual Studio licence terms, as shipped with Python and Qt
