@@ -1,6 +1,7 @@
 {
     // "node-terminal" is built into VS Code and just runs a command, so no extension is
     // needed. Breakpoints in Python files need the "Python Debugger" extension instead.
+    // "osx" and "windows" replace the command on those systems. There is no Windows package yet.
     "version": "0.2.0",
     "configurations": [
         {
@@ -8,6 +9,9 @@
             "type": "node-terminal",
             "request": "launch",
             "command": "./packaging/run_release.sh",
+            "windows": {
+                "command": "echo 'There is no Windows package yet. Use: TV Cast (source code)'"
+            },
             "cwd": "${workspaceFolder}"
         },
         {
@@ -15,13 +19,22 @@
             "type": "node-terminal",
             "request": "launch",
             "command": ".venv/bin/python -m tvcast",
+            "windows": {
+                "command": ".venv\\Scripts\\python.exe -m tvcast"
+            },
             "cwd": "${workspaceFolder}"
         },
         {
-            "name": "Build release (.deb)",
+            "name": "Build release (.deb on Linux, .dmg on macOS)",
             "type": "node-terminal",
             "request": "launch",
             "command": "python3 packaging/build_deb.py",
+            "osx": {
+                "command": "python3 packaging/build_macos.py"
+            },
+            "windows": {
+                "command": "echo 'There is no Windows package yet. Use: TV Cast (source code)'"
+            },
             "cwd": "${workspaceFolder}"
         },
         {
@@ -29,6 +42,9 @@
             "type": "node-terminal",
             "request": "launch",
             "command": ".venv/bin/python -m unittest",
+            "windows": {
+                "command": ".venv\\Scripts\\python.exe -m unittest"
+            },
             "cwd": "${workspaceFolder}"
         }
     ]

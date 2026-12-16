@@ -12,7 +12,8 @@ class RemuxStrategy:
         self._workspace = workspace
 
     def accepts(self, request: PlayRequest) -> bool:
-        return not request.tracks.wants_subtitles and request.tracks.audio is not None
+        return (not request.tracks.wants_subtitles and not request.needs_bars
+                and request.tracks.audio is not None)
 
     async def prepare(self, request: PlayRequest, report: Report) -> FileDelivery:
         report("Preparing the audio track…")

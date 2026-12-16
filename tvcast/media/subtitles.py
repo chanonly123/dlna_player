@@ -8,6 +8,18 @@ from .ffmpeg import Ffmpeg
 EXTERNAL_TYPES = {".srt", ".ass", ".ssa", ".vtt"}
 
 
+
+def files_beside(video: Path) -> tuple[Path, ...]:
+    """Subtitle files named after the video, such as Film.srt and Film.en.srt."""
+    try:
+        return tuple(sorted(
+            path for path in video.parent.iterdir()
+            if path.suffix.lower() in EXTERNAL_TYPES
+            and (path.stem == video.stem or path.stem.startswith(f"{video.stem}."))))
+    except OSError:
+        return ()
+
+
 def decode(data: bytes) -> str:
     for encoding in ("utf-8-sig", "utf-16"):
         if encoding == "utf-16" and not data.startswith((b"\xff\xfe", b"\xfe\xff")):

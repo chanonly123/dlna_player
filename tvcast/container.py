@@ -92,8 +92,26 @@ def remove_stale_workspaces(cache: Path) -> None:
     for folder in cache.glob("work-*"):
         pid = folder.name.removeprefix("work-")
         try:
-            os.kill(int(pid), 0)
-        except ProcessLookupError:
-            Workspace(folder).clean()
-        except (ValueError, PermissionError):
+            if not pid_exists(int(pid)):
+                Workspace(folder).clean()
+        except ValueError:
             pass
+
+
+def pid_exists(pid: int) -> bool:
+    if sys.platform == "win32":  # os.kill(pid, 0) would send Ctrl+C there
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        if handle := kernel.OpenProcess(0x1000, False, pid):  # QUERY_LIMITED_INFORMATION
+            kernel.CloseHandle(handle)
+            return True
+        return ctypes.get_last_error() == 5  # ACCESS_DENIED: it exists
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass  # somebody else's
+    return True

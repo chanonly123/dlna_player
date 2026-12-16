@@ -20,6 +20,9 @@ from .ui.presenter import Presenter
 
 
 def main() -> int:
+    if "--version" in sys.argv[1:]:
+        print(f"TV Cast {__version__}")
+        return 0
     logs = LogFolder(cache_dir())
     logs.start()
     logging.getLogger(__name__).info("TV Cast %s started", __version__)
@@ -39,8 +42,9 @@ def main() -> int:
 
     # Let Ctrl+C, VS Code's stop button and logging out close the app properly, or the TV
     # is left with a dead link. The timer lets Python see the signal
-    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(number, lambda *_: window.close())
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):  # Windows has no SIGHUP
+            signal.signal(getattr(signal, name), lambda *_: window.close())
     timer = QTimer()
     timer.timeout.connect(lambda: None)
     timer.start(300)

@@ -2,11 +2,14 @@
 
 The bundled ffmpeg has no ffprobe, so this parses the text output.
 """
+import asyncio
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from ..models import AudioTrack, MediaInfo, SubtitleTrack, TvCastError
 from .ffmpeg import Ffmpeg
+from .subtitles import files_beside
 
 STREAM = re.compile(
     r"^  Stream #0:\d+(?:\[\w+\])?(?:\((?P<lang>[^)]*)\))?: "
@@ -57,4 +60,5 @@ class FfmpegProber:
     async def probe(self, path: Path) -> MediaInfo:
         if not path.is_file():
             raise TvCastError(f"{path.name} no longer exists")
-        return parse_info(path, await self._ffmpeg.inspect(path))
+        media = parse_info(path, await self._ffmpeg.inspect(path))
+        return replace(media, subtitle_files=await asyncio.to_thread(files_beside, path))

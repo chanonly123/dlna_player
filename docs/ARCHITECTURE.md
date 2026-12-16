@@ -29,9 +29,11 @@ The planner uses the first strategy that accepts the request, cheapest first.
 
 | Strategy | When | Cost |
 |---|---|---|
-| `DirectStrategy` | Default audio, no subtitles | None |
-| `RemuxStrategy` | Another audio track | Copies the file first |
-| `BurnInStrategy` | Any subtitles | Re-encodes while playing |
+| `DirectStrategy` | Default audio, no subtitles, 16:9 | None |
+| `RemuxStrategy` | Another audio track, 16:9 | Copies the file first |
+| `BurnInStrategy` | Any subtitles, or black bars | Re-encodes while playing |
+
+"Prevent stretching" off (`PlayRequest.keep_shape`) sends other shapes untouched too.
 
 To support something new, add a strategy and list it in `container.py`.
 

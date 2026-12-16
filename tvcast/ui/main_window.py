@@ -1,4 +1,5 @@
 import logging
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt, QUrl, Signal
@@ -14,6 +15,7 @@ from .shortcuts import PlayerShortcuts
 
 
 log = logging.getLogger(__name__)
+FILE_MANAGER = {"darwin": "Finder", "win32": "File Explorer"}.get(sys.platform, "the Files app")
 
 
 class MainWindow(QMainWindow):
@@ -75,7 +77,7 @@ class MainWindow(QMainWindow):
         else:
             log.warning("Drop without files: %s", event.mimeData().formats())
             self.show_notice("Those aren't files on this computer. "
-                             "Try dragging from the Files app, or use “Add videos…”")
+                             f"Try dragging from {FILE_MANAGER}, or use “Add videos…”")
 
     @staticmethod
     def _accept_files(event) -> None:

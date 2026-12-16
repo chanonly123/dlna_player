@@ -1,4 +1,5 @@
 """Connects the window to the engine. No widgets or layout are created here."""
+import sys
 import time
 from datetime import date
 from pathlib import Path
@@ -15,6 +16,11 @@ from .formatting import clock
 from .main_window import MainWindow
 
 SAVE_EVERY = 5.0  # seconds, while playing: what a crash or power cut can lose
+NO_TV = "No TV found. Is it on and on the same network?"
+if sys.platform == "darwin":
+    # Without this permission macOS blocks the search without an error
+    NO_TV += (" Also allow TV Cast in System Settings › Privacy & Security › Local Network, "
+              "then press Find TVs.")
 
 
 class Presenter:
@@ -35,6 +41,8 @@ class Presenter:
         self._hovered: float | None = None
         settings = store.load()
         self._device = settings.device
+        self._keep_shape = settings.keep_shape
+        window.player.tracks.show_keep_shape(self._keep_shape)
         self._playlist = Playlist(settings.items)
         if self._playlist.get(settings.current_id):
             self._playlist.current_id = settings.current_id
@@ -71,6 +79,7 @@ class Presenter:
         window.shortcuts.volume_step.connect(player.step_volume)
         window.shortcuts.jump.connect(self._jump)
         player.tracks.changed.connect(self._change_tracks)
+        player.tracks.keep_shape_changed.connect(self._change_keep_shape)
         self._controller.on_status = (
             lambda status: self._bridge.post(lambda: self._show_status(status)))
 
@@ -95,7 +104,7 @@ class Presenter:
         known = found if self._device is None or self._device in found else [self._device, *found]
         self._window.devices.set_devices(known, self._device)
         self._window.devices.set_searching(
-            False, "" if known else "No TV found. Is it on and on the same network?")
+            False, "" if known else NO_TV)
         if self._device is None and len(found) == 1:
             self._choose_device(found[0])
             self._window.devices.set_devices(found, self._device)
@@ -175,7 +184,8 @@ class Presenter:
         async def open_and_play():
             media = await self._engine.prober.probe(item.path)
             if play:
-                await self._controller.play(PlayRequest(media, item.tracks, start))
+                await self._controller.play(PlayRequest(
+                    media, item.tracks, start, self._keep_shape))
             await self._engine.previews.start(media)
             return media
 
@@ -287,9 +297,23 @@ class Presenter:
         self._cancel_jump()
         item.tracks = choice
         self._save()
-        if self._status.phase.is_active:  # continue from the same place
-            self._do(self._controller.play(
-                PlayRequest(self._media, choice, self._status.position)))
+        self._replay(item)
+
+    def _change_keep_shape(self, on: bool) -> None:
+        self._keep_shape = on
+        self._save()
+        item = self._playlist.current
+        # Subtitles always come with bars, so then nothing changes
+        if (item and self._media and not self._media.fits_screen
+                and not item.tracks.wants_subtitles):
+            self._cancel_jump()
+            self._replay(item)
+
+    def _replay(self, item: PlaylistItem) -> None:
+        """Apply a changed choice, continuing from the same place."""
+        if self._status.phase.is_active:
+            self._do(self._controller.play(PlayRequest(
+                self._media, item.tracks, self._status.position, self._keep_shape)))
 
     def _show_status(self, status: PlaybackStatus) -> None:
         self._status = status
@@ -320,7 +344,7 @@ class Presenter:
         self._saved_at = time.monotonic()
         try:
             self._store.save(Settings(self._device, self._playlist.items,
-                                      self._playlist.current_id))
+                                      self._playlist.current_id, self._keep_shape))
         except OSError as ex:
             self._window.show_notice(f"Can't save settings: {ex.strerror}")
 

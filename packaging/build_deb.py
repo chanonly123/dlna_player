@@ -14,14 +14,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-PACKAGING = ROOT / "packaging"
-BUILD = ROOT / "build"
-DIST = ROOT / "dist"
+from common import (BUILD, DIST, PACKAGING, ROOT, app_version, check_engine, install_app,
+                    prune_python, remove, run, step)
 
 PYTHON_URL = ("https://github.com/astral-sh/python-build-standalone/releases/download/20261211/"
               "cpython-3.14.11%2B20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz")
@@ -54,69 +50,6 @@ LAUNCHER = """#!/bin/sh
 # -I ignores the user's own Python packages and settings
 exec /usr/lib/tvcast/python/bin/python3 -I -m tvcast "$@"
 """
-
-
-def step(text: str) -> None:
-    print(f"==> {text}", flush=True)
-
-
-def run(*command, **options) -> str:
-    return subprocess.run([str(c) for c in command], check=True, text=True,
-                          stdout=subprocess.PIPE, **options).stdout
-
-
-def app_version() -> str:
-    text = (ROOT / "tvcast/__init__.py").read_text()
-    return re.search(r'__version__ = "([^"]+)"', text)[1]
-
-
-def fetch_python() -> Path:
-    archive = BUILD / f"python-{PYTHON_SHA256[:12]}.tar.gz"
-    if not archive.exists():
-        step("Downloading Python")
-        partial = archive.with_suffix(".part")
-        with urllib.request.urlopen(PYTHON_URL) as source, open(partial, "wb") as target:
-            shutil.copyfileobj(source, target)
-        partial.rename(archive)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != PYTHON_SHA256:
-        archive.unlink()
-        sys.exit("The Python download doesn't match its checksum. It was deleted; try again.")
-    return archive
-
-
-def install_app(home: Path) -> Path:
-    """Put Python, the dependencies and the app in `home`. Return site-packages."""
-    with tarfile.open(fetch_python()) as archive:
-        archive.extractall(home, filter="data")  # creates home/python
-    python = home / "python/bin/python3"
-    step("Installing dependencies")
-    subprocess.run([python, "-I", "-m", "pip", "install", "--quiet", "--no-deps", "--no-compile",
-                    "--only-binary=:all:", "--require-hashes", "--disable-pip-version-check",
-                    "--cache-dir", BUILD / "pip", "-r", PACKAGING / "requirements.lock"],
-                   check=True)
-    site = next((home / "python/lib").glob("python3.*/site-packages"))
-    shutil.copytree(ROOT / "tvcast", site / "tvcast",
-                    ignore=shutil.ignore_patterns("__pycache__"))
-    return site
-
-
-def remove(*paths: Path) -> None:
-    for path in paths:
-        if path.is_dir() and not path.is_symlink():
-            shutil.rmtree(path)
-        else:
-            path.unlink(missing_ok=True)
-
-
-def prune_python(prefix: Path, site: Path) -> None:
-    library = site.parent
-    remove(prefix / "include", prefix / "share", library / "idlelib", library / "tkinter",
-           library / "turtledemo", library / "ensurepip", library / "test",
-           *site.glob("pip*"), *library.glob("lib-dynload/_tkinter*"),
-           *library.glob("config-3*"),
-           *(p for pattern in ("tcl*", "tk*", "itcl*", "thread*", "libtcl*", "libtk*", "pkgconfig")
-             for p in (prefix / "lib").glob(pattern)))
-    remove(*(p for p in (prefix / "bin").iterdir() if not re.fullmatch(r"python3(\.\d+)?", p.name)))
 
 
 def prune_qt(qt: Path) -> None:
@@ -152,24 +85,7 @@ def check_app(python: Path, qt: Path) -> None:
     for binary in [*qt.glob("*.so"), *(qt / "Qt/lib").glob("*.so.6")]:
         if "libQt6" in missing_libraries(binary):
             sys.exit(f"{binary.name} needs a Qt library that was removed")
-    code = ("import asyncio, tempfile; from pathlib import Path\n"
-            "from PySide6.QtWidgets import QApplication\n"
-            "from PySide6.QtGui import QImageReader\n"
-            "import tvcast.__main__ as m\n"
-            "from tvcast.media.ffmpeg import Ffmpeg, find_ffmpeg\n"
-            "app = QApplication([])\n"
-            "m.MainWindow(m.DeviceBar(), m.PlayerPanel(), m.PlaylistPanel()).show()\n"
-            "app.processEvents()\n"
-            "assert b'jpeg' in QImageReader.supportedImageFormats(), 'no JPEG support'\n"
-            "assert 'site-packages' in find_ffmpeg(), 'ffmpeg is not bundled'\n"
-            "async def engine():\n"
-            "    e = await m.build_engine(Path(tempfile.mkdtemp())); await e.close()\n"
-            "asyncio.run(engine())\n"
-            "asyncio.run(Ffmpeg(find_ffmpeg()).run(['-f', 'lavfi', '-i', 'testsrc=d=1',"
-            " '-c:v', 'libx264', '-f', 'null', '-']))\n")
-    environment = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/"),
-                   "QT_QPA_PLATFORM": "offscreen"}
-    subprocess.run([python, "-I", "-B", "-c", code], check=True, env=environment)
+    check_engine(python)
 
 
 def add_system_files(tree: Path, site: Path) -> None:
@@ -240,7 +156,7 @@ def main() -> None:
     home = tree / "usr/lib/tvcast"
     home.mkdir(parents=True)
 
-    site = install_app(home)
+    site = install_app(home, PYTHON_URL, PYTHON_SHA256)
     step("Removing unused parts")
     prune_python(home / "python", site)
     prune_qt(site / "PySide6")

@@ -15,8 +15,9 @@ def hide_private(text: str, films: list[Path], home: Path) -> str:
         text = text.replace(name, "[film]")
     text = text.replace(str(APP), "<app>")
     # Films no longer in the playlist: anything else in a folder of the user's
-    text = re.sub(re.escape(str(home)) + r'/[^\n"]*', "[file]", text)
+    text = re.sub(re.escape(str(home)) + r'[/\\][^\n"]*', "[file]", text)
     text = re.sub(r'(?<![\w>])(/run/media|/media|/mnt|/Volumes)/[^\n"]*', "[file]", text)
+    text = re.sub(r'\b[A-Za-z]:[/\\](?!/)[^\n"]*', "[file]", text)  # Windows
     text = text.replace(str(home), "~")
     return re.sub(r"(https?://[^/\s]+)/[\w-]{16}/", r"\1/…/", text)
 

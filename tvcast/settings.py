@@ -13,6 +13,7 @@ class Settings:
     device: Device | None = None
     items: list[PlaylistItem] = field(default_factory=list)
     current_id: str | None = None
+    keep_shape: bool = True  # see PlayRequest
 
 
 class SettingsStore:
@@ -24,14 +25,15 @@ class SettingsStore:
             data = json.loads(self._path.read_text())
             device = Device(**data["device"]) if data.get("device") else None
             return Settings(device, [self._item(i) for i in data.get("items", [])],
-                            data.get("current_id"))
+                            data.get("current_id"), data.get("keep_shape", True))
         except (OSError, ValueError, TypeError, KeyError, AttributeError):
             return Settings()  # missing or damaged: start fresh
 
     def save(self, settings: Settings) -> None:
         data = {"device": asdict(settings.device) if settings.device else None,
                 "items": [asdict(i) for i in settings.items],
-                "current_id": settings.current_id}
+                "current_id": settings.current_id,
+                "keep_shape": settings.keep_shape}
         self._path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self._path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2, default=str))

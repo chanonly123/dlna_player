@@ -19,18 +19,20 @@ class SlotSource:
     mime = "video/mpeg"
 
     def __init__(self, store: SegmentStore, converter: SegmentConverter, slot: int,
-                 cover: SegmentStore | None = None):
+                 cover: SegmentStore | None = None, film_from: int = 0):
         self._store = store
         self._converter = converter
         self._slot = slot
         self._cover = cover
         self._uncovered = cover is None
+        self._film_from = film_from  # where the TV will jump to: never covered
         self._jumps = 0
         self._jumping = False
         self.size = converter.total * slot
 
-    def begin_jump(self) -> None:
+    def begin_jump(self, target: int) -> None:
         """Until the jump ends, downloads that began before it may not move the conversion."""
+        self._film_from = target
         self._jumps += 1
         self._jumping = True
 
@@ -87,7 +89,10 @@ class SlotSource:
         return number in self._store or self._is_covered(number)
 
     def _is_covered(self, number: int) -> bool:
-        return not self._uncovered and number not in self._store and number in self._cover
+        """The cover also hides the film's beginning if that happens to be converted already.
+        A film can begin nearly black, and the TV gives up on a stream with so little data."""
+        return (not self._uncovered and number in self._cover
+                and (number < self._film_from or number not in self._store))
 
     def _store_for(self, number: int) -> SegmentStore:
         return self._cover if self._is_covered(number) else self._store

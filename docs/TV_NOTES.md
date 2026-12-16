@@ -26,6 +26,11 @@ Observed on 2026-12-15 at 192.168.31.105. The address may change.
 - **It gives up on a video that is nearly all null packets** ("couldn't play", seen twice on
   2026-12-15): the still picture at 0:00 used 5% of each slot. With the stream filled to 2.5 Mbit/s
   it started mid-film 3 times out of 3. See `STILL_RATE`.
+- **Failed jump, 2026-12-16 on the Mac:** told to jump to 1783 s, it fetched 1.9% of the file instead
+  of 30%, twice, though its position said 1783. The stream began with the film's own black opening
+  (97% null packets in the first slot) and went on with the still picture, because a fast computer
+  had already converted the beginning. Now the still picture always hides it. The owner
+  confirmed the film plays since then. A film with a black opening played from 0:00 still begins nearly empty.
 - Loading a new video while the old one is paused works, without sending Stop.
 - Volume has its own permission prompt. Until it is approved, `SetVolume` is accepted but
   `GetVolume` keeps returning the old value. The app then shows a hint to check the TV.
@@ -37,8 +42,8 @@ Observed on 2026-12-15 at 192.168.31.105. The address may change.
 - Subtitles embedded in MKV weren't shown. Separate .srt files were never requested.
 
 - Stretches pictures that aren't 16:9 to fill the screen (seen with a 1920x800 film).
-  Converted video therefore always gets a 16:9 frame with black bars. Whether the TV also
-  stretches originals sent directly is not known.
+  Converted video therefore always gets a 16:9 frame with black bars. The TV also
+  stretches originals sent directly (1904x784 MP4, 2026-12-16), so those are converted too.
 
 **AirPlay**
 - Pairing works, but `/play` returns 404. Only Apple's newer method seems supported.

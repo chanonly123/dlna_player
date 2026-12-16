@@ -3,6 +3,7 @@ import asyncio
 import os
 import shutil
 import signal
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -21,7 +22,9 @@ def find_ffmpeg() -> str:
         pass
     if system := shutil.which("ffmpeg"):
         return system
-    raise TvCastError("ffmpeg was not found. Install it with: sudo apt install ffmpeg")
+    install = {"darwin": "brew install ffmpeg", "win32": "winget install ffmpeg"}
+    raise TvCastError("ffmpeg was not found. Install it with: "
+                      + install.get(sys.platform, "sudo apt install ffmpeg"))
 
 
 class FfmpegJob:
@@ -72,14 +75,20 @@ class FfmpegJob:
 
     def lower_priority(self) -> None:
         """Let conversions, which can't wait, go first."""
+        if sys.platform == "win32":
+            return  # no setpriority there
         try:
             os.setpriority(os.PRIO_PROCESS, self._process.pid, 19)
         except OSError:
             pass  # already finished
 
     def suspend(self) -> None:
+        """Stop using the CPU. It is never resumed, so where it can't be paused, end it."""
         if self.running:
-            self._process.send_signal(signal.SIGSTOP)
+            if sys.platform == "win32":
+                self._process.kill()
+            else:
+                self._process.send_signal(signal.SIGSTOP)
 
     async def stop(self) -> None:
         if self.running:

@@ -1,4 +1,4 @@
-"""Draws subtitles into the picture, streaming while still converting."""
+"""Draws subtitles and black bars into the picture, streaming while still converting."""
 import asyncio
 import logging
 import math
@@ -40,9 +40,9 @@ class LiveDelivery:
         self._seeks += 1
         seek = self._seeks
         converter = self._converter
-        self.source.begin_jump()
         # One earlier, because TVs begin reading just before the target
         first = max(0, min(int(position // SEGMENT), converter.total - 1) - 1)
+        self.source.begin_jump(first)
         remaining = (converter.total - first) * SEGMENT
         shortfall = 1 - converter.speed * self._policy.safety if converter.speed else 0
         needed = min(remaining, max(AFTER_JUMP, remaining * shortfall))
@@ -80,7 +80,7 @@ class BurnInStrategy:
         self._profiles = profiles
 
     def accepts(self, request: PlayRequest) -> bool:
-        return request.tracks.wants_subtitles
+        return request.tracks.wants_subtitles or request.needs_bars
 
     async def prepare(self, request: PlayRequest, report: Report) -> LiveDelivery:
         if request.media.duration <= 0:
@@ -89,10 +89,12 @@ class BurnInStrategy:
         folder = self._workspace.create(int(request.media.duration * 4_500_000 / 8))
         cover = None
         try:
-            report("Reading subtitles…")
             if request.start > SEGMENT:
                 cover = asyncio.create_task(self._make_cover(request, folder))
-            name = await self._subtitles.extract(request, folder)
+            name = None
+            if request.tracks.wants_subtitles:
+                report("Reading subtitles…")
+                name = await self._subtitles.extract(request, folder)
             for profile in self._profiles:
                 is_last = profile is self._profiles[-1]
                 delivery = await self._try_profile(
@@ -108,11 +110,11 @@ class BurnInStrategy:
             self._workspace.remove(folder)
             raise
 
-    async def _try_profile(self, request: PlayRequest, folder: Path, subtitle_name: str,
+    async def _try_profile(self, request: PlayRequest, folder: Path, subtitle_name: str | None,
                            profile: Profile, cover: asyncio.Task | None, is_last: bool,
                            report: Report) -> LiveDelivery | None:
         """Return a buffered delivery, or None if a faster profile is needed."""
-        report("Preparing subtitles…")
+        report("Preparing subtitles…" if subtitle_name else "Adding black bars…")
         slot = slot_bytes(profile, chosen_audio(request))
         store = SegmentStore(folder / profile.name, slot)
 
@@ -136,7 +138,7 @@ class BurnInStrategy:
         except BaseException:
             await converter.close()
             raise
-        source = SlotSource(store, converter, slot, stills)
+        source = SlotSource(store, converter, slot, stills, first)
         log.info("Prepared %s: %d segments of %d bytes, start %d, speed %.2f", profile.name,
                  converter.total, slot, first, converter.speed)
         return LiveDelivery(source, converter, self._policy,

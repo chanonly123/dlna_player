@@ -4,6 +4,9 @@ from enum import Enum
 from pathlib import Path
 
 
+SCREEN = 16 / 9
+
+
 class TvCastError(Exception):
     """An error whose message is fit to show to the user."""
 
@@ -49,10 +52,19 @@ class MediaInfo:
     pixel_aspect: float = 1.0  # pixels aren't always square
     audio: tuple[AudioTrack, ...] = ()
     subtitles: tuple[SubtitleTrack, ...] = ()
+    subtitle_files: tuple[Path, ...] = ()  # found next to the video
 
     @property
     def default_audio(self) -> int:
         return next((t.index for t in self.audio if t.is_default), 0)
+
+    @property
+    def fits_screen(self) -> bool:
+        """Close enough to 16:9 that stretching it can't be seen."""
+        if not self.width or not self.height:
+            return True  # unknown
+        shape = self.width * self.pixel_aspect / self.height
+        return abs(shape / SCREEN - 1) < 0.02
 
 
 @dataclass(frozen=True)
@@ -104,3 +116,9 @@ class PlayRequest:
     media: MediaInfo
     tracks: TrackChoice = field(default_factory=TrackChoice)
     start: float = 0.0
+    keep_shape: bool = True  # add black bars, for TVs that stretch everything to 16:9
+
+    @property
+    def needs_bars(self) -> bool:
+        # Converting needs a known length
+        return self.keep_shape and not self.media.fits_screen and self.media.duration > 0

@@ -1,5 +1,9 @@
 # Packaging
 
+`packaging/common.py` holds the steps both builds share.
+
+## Linux
+
 ```bash
 python3 packaging/build_deb.py --maintainer "Name <public-email>"
 ```
@@ -10,19 +14,47 @@ Creates `dist/tvcast_VERSION_amd64.deb`. Needs an Intel/AMD Linux computer with 
 The package contains its own Python, Qt and ffmpeg in `/usr/lib/tvcast`, so it doesn't
 depend on the Ubuntu version it is built on. The minimum is Ubuntu 22.04, set by Qt.
 
+## macOS
+
+```bash
+python3 packaging/build_macos.py
+```
+
+Creates `dist/TV Cast.app` and `dist/tvcast_VERSION_macos_ARCH.dmg` for the processor of the
+Mac it runs on. Needs Python 3.12 or newer and Apple's command line tools
+(`xcode-select --install`). The minimum is macOS 14.4, set by Qt. PySide's own files are marked
+26.0, but its wheel is for 14.0 and they use no newer system functions, so the build ignores
+the mark. Not yet tried on a macOS older than 26.
+
+`macos_launcher.c` is the app's executable. It runs the Python inside the bundle, so that macOS
+treats the app as TV Cast and not as Python.
+
+Without options the app has no identity: it runs on the Mac that built it, but a downloaded
+copy is blocked until the user allows it in System Settings › Privacy & Security. To share it,
+sign it and have Apple notarize it (not tried yet):
+
+```bash
+xcrun notarytool store-credentials tvcast-notary   # once; asks for the Apple account
+python3 packaging/build_macos.py --notary-profile tvcast-notary \
+    --sign "Developer ID Application: Name (TEAM)"
+```
+
+The name of the certificate is visible to everyone who gets the app.
+
 ## Releasing
 
 1. Change `__version__` in `tvcast/__init__.py`
 2. Run the tests, then build with a public `--maintainer` contact
 3. Install the package on a clean system and play a video
 4. Publish it together with the matching source code. The GPL requires offering the source,
-   including ffmpeg's; `packaging/copyright` lists where each part comes from
+   including ffmpeg's; `packaging/copyright` and `copyright-macos` list where each part comes from
 
 ## Updating dependencies
 
-- **Python:** change `PYTHON_URL` and `PYTHON_SHA256` in `build_deb.py`. Releases are at
+- **Python:** change `PYTHON_URL` and `PYTHON_SHA256` in `build_deb.py`, and
+  `PYTHON_URL` and `PYTHON` in `build_macos.py`, to the same version. Releases are at
   <https://github.com/astral-sh/python-build-standalone/releases>.
 - **Packages:** `requirements.lock` lists exact wheels with SHA-256 hashes. Download the new
-  wheel for that Python version with `pip download`, run `pip hash` on it, and replace the line.
-- **Qt:** unused parts are removed by the `QT_*` lists in `build_deb.py`. If the app starts
+  wheel for that Python version with `pip download`, run `pip hash` on it, and replace the hash. Each system has its own.
+- **Qt:** unused parts are removed by the `QT_*` lists in both build scripts. If the app starts
   using another Qt module, add it there. The build fails if a needed library is missing.

@@ -39,7 +39,7 @@ class FileDelivery:
 class DirectStrategy:
     def accepts(self, request: PlayRequest) -> bool:
         audio = request.tracks.audio
-        return (not request.tracks.wants_subtitles
+        return (not request.tracks.wants_subtitles and not request.needs_bars
                 and audio in (None, request.media.default_audio))
 
     async def prepare(self, request: PlayRequest, report: Report) -> FileDelivery:

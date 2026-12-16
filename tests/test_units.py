@@ -1,23 +1,26 @@
 import asyncio
 import os
+import subprocess
+import sys
 import time
 import tempfile
 import unittest
 from pathlib import Path
 
+from tvcast.container import remove_stale_workspaces
 from tvcast.dlna.description import parse_description
 from tvcast.dlna.careful import CarefulRenderer
 from tvcast.dlna.renderer import didl
 from tvcast.dlna.timecode import from_timecode, to_timecode
 from tvcast.media.buffering import BufferPolicy
 from tvcast.media.probe import parse_info
-from tvcast.media.subtitles import decode
+from tvcast.media.subtitles import decode, files_beside
 from tvcast.delivery.segments import SegmentConverter, SegmentStore
 from tvcast.delivery.slots import SlotSource
 from tvcast.delivery.encoding import screen_filters
 from tvcast.log import LogFolder
 from tvcast.media.previews import coarse_to_fine
-from tvcast.models import Device, MediaInfo, TrackChoice, TvCastError, TvState
+from tvcast.models import Device, MediaInfo, PlayRequest, TrackChoice, TvCastError, TvState
 from tvcast.playlist import Playlist, PlaylistItem
 from tvcast.report import build_report
 from tvcast.serving.ranges import UnsatisfiableRange, parse_range
@@ -70,6 +73,29 @@ class Units(unittest.TestCase):
         self.assertIn("pad=854:480:", frame(640, 480)[2])
         self.assertEqual(frame(720, 576, 64 / 45)[0], "scale=1024:576")  # widescreen DVD
         self.assertEqual(frame(1080, 1920)[0], "scale=608:1080")  # phone video
+
+    def test_which_films_get_bars(self):
+        def needs(width, height, aspect=1.0, duration=60, keep=True):
+            media = MediaInfo(Path("x"), duration, width=width, height=height,
+                              pixel_aspect=aspect)
+            return PlayRequest(media, keep_shape=keep).needs_bars
+        for size in ((1904, 784), (1920, 800), (640, 480), (1920, 1040)):
+            self.assertTrue(needs(*size), size)
+        for size in ((1920, 1080), (1920, 1072), (1280, 720), (854, 480), (0, 0)):
+            self.assertFalse(needs(*size), size)
+        self.assertFalse(needs(1440, 1080, aspect=4 / 3))  # 16:9 with wide pixels
+        self.assertFalse(needs(1904, 784, duration=0))
+        self.assertFalse(needs(1904, 784, keep=False))
+
+    def test_subtitle_files_beside_a_video(self):
+        with tempfile.TemporaryDirectory() as folder:
+            video = Path(folder) / "Film [x].2018.mp4"
+            names = ["Film [x].2018.en.srt", "Film [x].2018.srt", "Film [x].20189.srt",
+                     "Other.srt", "Film [x].2018.txt"]
+            for name in names:
+                (Path(folder) / name).touch()
+            self.assertEqual([p.name for p in files_beside(video)], names[:2])
+            self.assertEqual(files_beside(Path(folder) / "gone/x.mp4"), ())
 
     def test_buffer_policy(self):
         policy = BufferPolicy()
@@ -176,6 +202,23 @@ class Units(unittest.TestCase):
         self.assertIn("jump to 5", text)
         self.assertIn("TV Cast 0", text)
 
+    def test_report_hides_windows_paths(self):
+        log = ("failed: C:\\Users\\me\\secret.mkv: gone\nfailed: D:\\Old one.mkv\n"
+               "Can't send http://192.168.1.2:4/x\n")
+        text = build_report(log, [], Path("/home/me"))
+        for word in ("secret", "Old one"):
+            self.assertNotIn(word, text)
+        self.assertIn("http://192.168.1.2:4/x", text)
+
+    def test_leftovers_of_a_crash_are_deleted(self):
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        with tempfile.TemporaryDirectory() as folder:
+            for pid in (ended.pid, os.getpid()):
+                (Path(folder) / f"work-{pid}").mkdir()
+            remove_stale_workspaces(Path(folder))
+            self.assertEqual([p.name for p in Path(folder).iterdir()], [f"work-{os.getpid()}"])
+
     def test_subtitle_encodings(self):
         self.assertEqual(decode("தமிழ்".encode()), "தமிழ்")
         self.assertEqual(decode("é".encode("cp1252")), "é")
@@ -253,7 +296,7 @@ class Segments(unittest.IsolatedAsyncioTestCase):
             data = await anext(reader)
             while len(data) < self.SLOT:
                 data += await anext(reader)
-            source.begin_jump()
+            source.begin_jump(40)
             self.converter.request(40)
             received = bytearray()
             while len(received) < 3 * self.SLOT:
@@ -285,6 +328,22 @@ class Segments(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(FakeJob.started, [])
         source.end_jump()
         self.assertEqual((await self.read(source, self.SLOT, self.SLOT + 187))[4], 1)
+
+    async def test_cover_hides_a_beginning_that_is_converted(self):
+        cover = SegmentStore(self.folder / "cover", self.SLOT)
+        for number in range(8):
+            cover.put(number, packet(256, True, b"C" * 184))
+            self.store.put(number, packet(256, True, b"F" * 184))
+        source = SlotSource(self.store, self.converter, self.SLOT, cover, film_from=5)
+
+        async def shown():
+            return b"".join([(await self.read(source, n * self.SLOT, n * self.SLOT + 187))[4:5]
+                             for n in range(8)])
+        self.assertEqual(await shown(), b"CCCCCFFF")
+        source.begin_jump(2)  # the user chose another time before the TV got there
+        self.assertEqual(await shown(), b"CCFFFFFF")
+        source.end_jump()
+        self.assertEqual(await shown(), b"FFFFFFFF")
 
     def test_counters_join_up(self):
         raw = (packet(0, True) + packet(0x1000, True) + packet(256, True)

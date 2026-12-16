@@ -1,11 +1,11 @@
 # Development status
 
-Last updated: 2026-12-15. Update this file at the end of every session.
+Last updated: 2026-12-16. Update this file at the end of every session.
 
 ## Now
 
-Version 0.1.0 runs from source and builds as a standalone `.deb`. Next: **install the
-package and use it**, then decide how to publish it.
+Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. Next:
+**install the packages and use them**, then decide how to publish it.
 
 ## Done
 
@@ -31,7 +31,7 @@ package and use it**, then decide how to publish it.
 | External subtitle file (.srt .ass .ssa .vtt) | Decoding only | **No** |
 | Lower quality when the computer is too slow | Yes | Yes, 1080p to 720p |
 | Volume | Yes | Needs approval on the TV; retest after approving |
-| Black bars so films aren't stretched (with subtitles) | Yes | **Not confirmed** |
+| Black bars so films aren't stretched, with or without subtitles | Yes | **Not confirmed** |
 | Playlist: add, remove, play next | Yes | **No** |
 | Drop files or folders on the window | Yes | Not needed. Works from GNOME Files in a headless GNOME session |
 | Reorder the playlist by dragging | No | Not needed; confirm on a real desktop |
@@ -39,24 +39,34 @@ package and use it**, then decide how to publish it.
 | Freeze the picture while changing tracks | Yes | **Not confirmed** |
 | Arrow keys: volume and 10-second jumps | Yes | **Not confirmed** |
 | Standalone `.deb` | Tests pass inside it | Install only simulated |
+| macOS app and `.dmg` (Apple silicon) | Playback tests pass with its Python and ffmpeg; the app opens and closes | Yes, from macOS 26: starts mid-film and jumps |
+| Windows, from source | **Never run**; only known crashes removed | **No** |
 | Keep computer awake | No | No |
 
 ## Next
 
 1. [ ] Check on the TV that films with subtitles are no longer stretched
-2. [ ] Check whether films **without** subtitles are stretched. If so, offer conversion
-       for those too, or find the TV's picture-size setting
+2. [ ] Check the same **without** subtitles. Originals were stretched (1904x784, 2026-12-16), so
+       these are now converted too, unless "Prevent stretching" is off
 3. [ ] Check on the TV that changing subtitles freezes the picture instead of leaving the player
-4. [ ] Online subtitle search (see below). Waiting for a decision and an API key
+4. [ ] Online subtitle search (see below). Wanted; waiting for a choice of service and an API key
 5. [ ] Install the `.deb` on Ubuntu 22.04, 24.04 and 26.04
 6. [ ] Publish: choose a public contact, put the code on GitHub, attach the `.deb`
-7. [ ] macOS: run the tests on a Mac, then `.app` and `.dmg` (must be built on a Mac)
+7. [x] macOS: play on the TV with the app (2026-12-16)
+8. [ ] macOS: sign with a Developer ID and notarize (see PACKAGING.md), then try it on another Mac,
+       ideally with macOS 14 or 15. An Intel build is prepared but was never made
+9. [ ] Windows: run the tests there, keep the computer awake, then decide about a package
 
 ### Online subtitle search
 
 Proposed: OpenSubtitles.com. Its help page gives 5 downloads a day without an account and 20
 with a free one. Other sources say the app also needs a free API key; check its terms before
 shipping a shared key. SubDL is an alternative, also with a key; its limits weren't found.
+
+Checked on 2026-12-16: OpenSubtitles refuses both searching and downloading without a key
+("You cannot consume this service"; only cached searches answer). From the owner's network about
+85% of connections to it are reset, on IPv4 and IPv6, while other sites work. SubDL's API
+answered every time, with "Not Authorized" as there was no key.
 
 Plan: a `SubtitleProvider` interface in `ports.py`, one class per service, and a
 "Find online…" entry in the subtitle list. A download becomes a normal external subtitle
@@ -67,13 +77,13 @@ file, so playback needs no changes. Searching sends the film's name to the servi
 - [ ] Enter a TV's IP address by hand
 - [ ] Image subtitles (PGS, VobSub), using ffmpeg's `overlay` filter
 - [ ] Graphics-chip encoding: VAAPI failed to start with the bundled ffmpeg, cause unknown
-- [ ] HDR video with subtitles: colours will be wrong without tone mapping
+- [ ] HDR video with subtitles or black bars: colours will be wrong without tone mapping
 - [ ] An address for problem reports: the app only saves a file, the user sends it
 
 ## Known limits
 
 - Converting a full film with subtitles can take a few GB in `~/.cache/tvcast`, deleted when
-  playback stops. About 2 GB per hour must be free to begin.
+  playback stops (`~/Library/Caches/tvcast` on macOS). About 2 GB per hour must be free to begin.
 - Duration comes from ffmpeg. If a subtitle track outlasts the video, the seek bar is too long.
 - The bundled ffmpeg is a GPL build. Sharing the app means following the GPL.
 
@@ -92,7 +102,8 @@ file, so playback needs no changes. Searching sends the film's name to the servi
 
 ## Finding problems
 
-The app logs commands to the TV, jumps, downloads and conversions to `~/.cache/tvcast/`:
+The app logs commands to the TV, jumps, downloads and conversions to `~/.cache/tvcast/`
+(`~/Library/Caches/tvcast/` on macOS):
 `tvcast.log`, older hours as `tvcast.log.<date>`, and `crash.log`. Files are deleted a day after
 their last line. "Report a problem…" saves them as one text file, without film names, folders
 and links (`report.py`).

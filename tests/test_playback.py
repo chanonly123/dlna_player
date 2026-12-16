@@ -78,6 +78,27 @@ class Playback(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.controller.status.phase, Phase.IDLE)
         self.assertEqual(self.tv.state, "STOPPED")
 
+    async def test_wide_film_gets_bars_without_subtitles(self):
+        await self.start()
+        wide = Path(self.folder.name) / "wide.mp4"
+        await Ffmpeg(find_ffmpeg()).run([
+            "-f", "lavfi", "-i", "color=white:s=476x196:r=24:d=20",
+            "-f", "lavfi", "-i", "sine=d=20", "-preset", "ultrafast", str(wide)])
+        self.media = await self.engine.prober.probe(wide)
+        await self.play(start=10)
+        await self.until(Phase.PLAYING)
+        saved = Path(self.folder.name) / "bars.ts"
+        source = self.controller._on_tv.delivery.source
+        saved.write_bytes(b"".join([c async for c in source.chunks(0, source.size - 1)]))
+        info = await self.engine.prober.probe(saved)
+        self.assertTrue(info.fits_screen)
+        self.assertEqual(info.width, 476)
+        # Not wanted: the original
+        await self.controller.stop()
+        await self.controller.play(PlayRequest(self.media, keep_shape=False))
+        await self.until(Phase.PLAYING)
+        self.assertFalse(self.controller._on_tv.delivery.converts)
+
     async def test_reaches_the_end(self):
         await self.start(length=40)
         await self.play()

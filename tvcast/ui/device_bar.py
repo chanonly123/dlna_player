@@ -13,7 +13,7 @@ class DeviceBar(QWidget):
         super().__init__()
         self._box = QComboBox(minimumWidth=240, placeholderText="Choose a TV")
         self._refresh = QPushButton("Find TVs")
-        self._note = QLabel()
+        self._note = QLabel(wordWrap=True)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(QLabel("TV:"))

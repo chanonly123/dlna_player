@@ -1,10 +1,9 @@
-"""ffmpeg arguments and size estimates for drawing subtitles into the picture."""
+"""ffmpeg arguments and size estimates for drawing subtitles and black bars."""
 from dataclasses import dataclass
 
 from ..media.mpegts import PACKET
-from ..models import AudioTrack, MediaInfo, PlayRequest
+from ..models import SCREEN, AudioTrack, MediaInfo, PlayRequest
 
-SCREEN = 16 / 9
 COPYABLE_AUDIO = {"aac", "ac3", "eac3", "mp3"}
 AAC_KBPS = 384
 STILL_RATE = "2500k"  # fits in the slots of every profile
