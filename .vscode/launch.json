@@ -1,0 +1,35 @@
+{
+    // "node-terminal" is built into VS Code and just runs a command, so no extension is
+    // needed. Breakpoints in Python files need the "Python Debugger" extension instead.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "TV Cast (release build)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "./packaging/run_release.sh",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "TV Cast (source code)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": ".venv/bin/python -m tvcast",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Build release (.deb)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "python3 packaging/build_deb.py",
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "Tests",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": ".venv/bin/python -m unittest",
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}

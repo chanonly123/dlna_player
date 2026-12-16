@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TV Cast
+GenericName=TV Video Player
+Comment=Play videos from this computer on your TV
+Exec=tvcast
+Icon=tvcast
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=dlna;cast;tv;video;subtitles;
+StartupNotify=true

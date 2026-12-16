@@ -1,0 +1,99 @@
+"""The only place where concrete components are created and connected."""
+import os
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import aiohttp
+
+from .delivery.burn_in import BurnInStrategy
+from .delivery.direct import DirectStrategy
+from .delivery.planner import DeliveryPlanner
+from .delivery.remux import RemuxStrategy
+from .delivery.workspace import Workspace
+from .dlna.careful import CarefulRenderer
+from .dlna.description import DescriptionLoader
+from .dlna.discovery import DeviceDiscovery, SsdpFinder, VidaaFinder
+from .dlna.renderer import DlnaRenderer
+from .dlna.soap import SoapClient
+from .engine.controller import PlaybackController
+from .engine.inhibitor import CommandInhibitor, inhibit_command
+from .media.buffering import BufferPolicy
+from .media.ffmpeg import Ffmpeg, find_ffmpeg
+from .media.previews import FramePreviews
+from .media.probe import FfmpegProber
+from .media.subtitles import SubtitleExtractor
+from .media.thumbnail import Thumbnailer
+from .ports import Discovery, Prober
+from .serving.server import HttpMediaServer
+
+APP_ID = "tvcast"
+
+
+def cache_dir() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Caches" / APP_ID
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / APP_ID
+
+
+def settings_path() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support" / APP_ID / "settings.json"
+    return (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+            / APP_ID / "settings.json")
+
+
+@dataclass
+class Engine:
+    """Everything the UI needs. Use only from the asyncio thread."""
+    controller: PlaybackController
+    discovery: Discovery
+    prober: Prober
+    thumbnailer: Thumbnailer
+    previews: FramePreviews
+    _server: HttpMediaServer
+    _http: aiohttp.ClientSession
+    _workspace: Workspace
+
+    async def close(self) -> None:
+        await self.previews.stop()
+        await self.controller.stop()
+        await self._server.close()
+        await self._http.close()
+        self._workspace.clean()
+
+
+async def build_engine(cache: Path | None = None, ffmpeg_path: str | None = None) -> Engine:
+    ffmpeg = Ffmpeg(ffmpeg_path or find_ffmpeg())
+    # One folder per process, so a second window can't delete our files
+    workspace = Workspace((cache or cache_dir()) / f"work-{os.getpid()}")
+    remove_stale_workspaces(cache or cache_dir())
+    http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+    server = HttpMediaServer()
+    await server.start()
+    soap = SoapClient(http)
+    planner = DeliveryPlanner([
+        DirectStrategy(),
+        RemuxStrategy(ffmpeg, workspace),
+        BurnInStrategy(ffmpeg, SubtitleExtractor(ffmpeg), workspace, BufferPolicy()),
+    ])
+    controller = PlaybackController(
+        lambda device: CarefulRenderer(DlnaRenderer(device, soap)), planner, server,
+        CommandInhibitor(inhibit_command()))
+    discovery = DeviceDiscovery([SsdpFinder(), VidaaFinder()], DescriptionLoader(http))
+    previews = FramePreviews(ffmpeg, (cache or cache_dir()) / "previews",
+                             lambda: controller.is_busy)
+    return Engine(controller, discovery, FfmpegProber(ffmpeg), Thumbnailer(ffmpeg),
+                  previews, server, http, workspace)
+
+
+def remove_stale_workspaces(cache: Path) -> None:
+    """Delete converted video left by a process that crashed."""
+    for folder in cache.glob("work-*"):
+        pid = folder.name.removeprefix("work-")
+        try:
+            os.kill(int(pid), 0)
+        except ProcessLookupError:
+            Workspace(folder).clean()
+        except (ValueError, PermissionError):
+            pass
