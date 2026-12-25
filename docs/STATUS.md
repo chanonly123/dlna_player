@@ -5,8 +5,8 @@ Last updated: 2026-12-16. Update this file at the end of every session.
 ## Now
 
 Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. On
-Windows it runs from source and its tests pass; the Windows `.zip` build is written but its
-launcher was never compiled (see Next). Next: **install the packages and use them**, then decide
+Windows it runs from source and its tests pass; the Windows `.zip` builds and its app starts
+(see Next). Next: **install the packages and use them**, then decide
 how to publish it.
 
 ## Done
@@ -43,7 +43,7 @@ how to publish it.
 | Standalone `.deb` | Tests pass inside it | Install only simulated |
 | macOS app and `.dmg` (Apple silicon) | Playback tests pass with its Python and ffmpeg; the app opens and closes | Yes, from macOS 26: starts mid-film and jumps |
 | Windows, from source | All pass (Windows 11, 2026-12-16) | **No** |
-| Windows `.zip` with `TV Cast.exe` | Every step but compiling the launcher ran; the app starts from that layout | **No** |
+| Windows `.zip` with `TV Cast.exe` | Builds; `TV Cast.exe` opens its window (2026-12-25) | **No** |
 | Keep computer awake | Windows only | No |
 
 ## Next
@@ -59,8 +59,8 @@ how to publish it.
 8. [ ] macOS: sign with a Developer ID and notarize (see PACKAGING.md), then try it on another Mac,
        ideally with macOS 14 or 15. An Intel build is prepared but was never made
 9. [x] Windows: run the tests there, keep the computer awake (2026-12-16)
-10. [ ] Windows: build the `.zip`. Compiling `TV Cast.exe` needs the Zig download, which wasn't
-        allowed yet. Then play on the TV, and check the firewall question names TV Cast
+10. [ ] Windows: play on the TV with the `.zip` app (built 2026-12-25), and check the firewall
+        question names TV Cast
 11. [ ] Windows: an installer with a Start menu entry, and signing, if the `.zip` is not enough
 
 ### Online subtitle search

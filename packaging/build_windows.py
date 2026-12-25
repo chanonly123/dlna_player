@@ -181,9 +181,13 @@ BEGIN
 END
 """, encoding="utf-8")
     library = next((prefix / "libs").glob("python3??.lib"))
-    run(fetch_zig(), "cc", "-target", "x86_64-windows-gnu", "-O2", "-municode", "-mwindows",
-        "-I", prefix / "include", PACKAGING / "windows_launcher.c", resources, library,
-        "-o", target)
+    zig = fetch_zig()
+    # zig cc fails on an .rc file given to it directly (FileSystemFailure); zig rc does not.
+    compiled = resources.with_suffix(".res")
+    run(zig, "rc", resources, compiled)
+    run(zig, "cc", "-target", "x86_64-windows-gnu", "-O2", "-s", "-municode",
+        "-Wl,--subsystem,windows", "-I", prefix / "include", PACKAGING / "windows_launcher.c",
+        compiled, library, "-o", target)
     remove(target.with_suffix(".pdb"))
 
 
