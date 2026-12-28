@@ -76,7 +76,7 @@ async def build_engine(cache: Path | None = None, ffmpeg_path: str | None = None
     # One folder per process, so a second window can't delete our files
     workspace = Workspace((cache or cache_dir()) / f"work-{os.getpid()}")
     remove_stale_workspaces(cache or cache_dir())
-    http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+    http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10, sock_connect=3))
     server = HttpMediaServer()
     await server.start()
     soap = SoapClient(http)

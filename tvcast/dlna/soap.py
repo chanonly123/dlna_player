@@ -48,5 +48,9 @@ class SoapClient:
                     detail = values.get("errorDescription") or f"HTTP {resp.status}"
                     raise SoapError(f"The TV rejected {action}: {detail}")
                 return values
-        except (aiohttp.ClientError, TimeoutError) as ex:
+        except (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError) as ex:
             raise SoapError("Can't reach the TV. Is it on and on the same network?") from ex
+        except (aiohttp.ClientError, TimeoutError) as ex:
+            # Connected, but no reply: some TVs wait while they show a question on screen
+            raise SoapError("The TV doesn't answer. "
+                            "If it shows a question, answer it, then try again.") from ex

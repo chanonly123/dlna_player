@@ -85,7 +85,8 @@ class CarefulRenderer:
             await send()
             log.info("%s: accepted in %.2f s", name, self._clock() - began)
         except TvCastError as ex:
-            log.warning("%s: %s (%.2f s)", name, ex, self._clock() - began)
+            cause = f" [{ex.__cause__!r}]" if ex.__cause__ else ""
+            log.warning("%s: %s (%.2f s)%s", name, ex, self._clock() - began, cause)
             raise
         finally:
             self._rested = self._clock() + self._rest
