@@ -82,6 +82,9 @@ class BurnInStrategy:
     def accepts(self, request: PlayRequest) -> bool:
         return request.tracks.wants_subtitles or request.needs_bars
 
+    def kind(self, request: PlayRequest) -> tuple[str, str]:
+        return LiveDelivery.suffix, SlotSource.mime
+
     async def prepare(self, request: PlayRequest, report: Report) -> LiveDelivery:
         if request.media.duration <= 0:
             raise TvCastError("Can't add subtitles: the video's length is unknown")

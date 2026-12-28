@@ -58,35 +58,42 @@ class HttpMediaServer:
         if not item:
             raise web.HTTPNotFound()
         item.hits += 1
-        size = item.source.size
-        try:
-            wanted = parse_range(request.headers.get("Range"), size)
-        except UnsatisfiableRange:
-            return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
-        start, end = wanted or (0, size - 1)
-        headers = {"Content-Type": item.source.mime, "Accept-Ranges": "bytes",
-                   "Content-Length": str(end - start + 1),
-                   "transferMode.dlna.org": "Streaming"}
-        if wanted:
-            headers["Content-Range"] = f"bytes {start}-{end}/{size}"
-        response = web.StreamResponse(status=206 if wanted else 200, headers=headers)
-        await response.prepare(request)
-        if request.method == "HEAD":
-            return response
-        sent = 0
-        try:
-            async for chunk in item.source.chunks(start, end):
-                if item.token not in self._published:
-                    request.transport and request.transport.close()
-                    break
-                await response.write(chunk)
-                sent += len(chunk)
-        except ConnectionError:
-            pass  # TVs drop connections all the time while probing and seeking
-        except TvCastError as ex:
-            log.warning("Can't send %s: %s", item.url, ex)
-            request.transport and request.transport.close()
-        finally:
-            log.info("%s %s: sent %d from %.1f%% of the file", request.method,
-                     request.headers.get("Range", "all"), sent, 100 * start / max(1, size))
+        return await send(request, item.source, item.url,
+                          lambda: item.token in self._published)
+
+
+async def send(request: web.Request, source: ByteSource, name: str,
+               wanted_still: Callable[[], bool] = lambda: True) -> web.StreamResponse:
+    """Answer a GET or HEAD, with byte ranges. Stops when `wanted_still` turns False."""
+    size = source.size
+    try:
+        wanted = parse_range(request.headers.get("Range"), size)
+    except UnsatisfiableRange:
+        return web.Response(status=416, headers={"Content-Range": f"bytes */{size}"})
+    start, end = wanted or (0, size - 1)
+    headers = {"Content-Type": source.mime, "Accept-Ranges": "bytes",
+               "Content-Length": str(end - start + 1),
+               "transferMode.dlna.org": "Streaming"}
+    if wanted:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    response = web.StreamResponse(status=206 if wanted else 200, headers=headers)
+    await response.prepare(request)
+    if request.method == "HEAD":
         return response
+    sent = 0
+    try:
+        async for chunk in source.chunks(start, end):
+            if not wanted_still():
+                request.transport and request.transport.close()
+                break
+            await response.write(chunk)
+            sent += len(chunk)
+    except ConnectionError:
+        pass  # TVs drop connections all the time while probing and seeking
+    except TvCastError as ex:
+        log.warning("Can't send %s: %s", name, ex)
+        request.transport and request.transport.close()
+    finally:
+        log.info("%s %s: sent %d from %.1f%% of the file", request.method,
+                 request.headers.get("Range", "all"), sent, 100 * start / max(1, size))
+    return response

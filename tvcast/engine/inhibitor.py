@@ -63,3 +63,33 @@ class CommandInhibitor:
             if self._command[0] == "caffeinate":
                 process.terminate()
             await process.wait()
+
+
+class SharedInhibitor:
+    """Lets several users keep the computer awake: it may sleep once none of them needs it."""
+
+    def __init__(self, inner):
+        self._inner = inner
+        self._holders: set[object] = set()
+        self._lock = asyncio.Lock()
+
+    def holder(self) -> "_Hold":
+        return _Hold(self)
+
+    async def _change(self, holder: object, wanted: bool) -> None:
+        async with self._lock:
+            before = bool(self._holders)
+            (self._holders.add if wanted else self._holders.discard)(holder)
+            if bool(self._holders) != before:
+                await (self._inner.acquire() if self._holders else self._inner.release())
+
+
+class _Hold:
+    def __init__(self, shared: SharedInhibitor):
+        self._shared = shared
+
+    async def acquire(self) -> None:
+        await self._shared._change(self, True)
+
+    async def release(self) -> None:
+        await self._shared._change(self, False)

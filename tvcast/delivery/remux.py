@@ -15,6 +15,9 @@ class RemuxStrategy:
         return (not request.tracks.wants_subtitles and not request.needs_bars
                 and request.tracks.audio is not None)
 
+    def kind(self, request: PlayRequest) -> tuple[str, str]:
+        return ".mkv", "video/x-matroska"
+
     async def prepare(self, request: PlayRequest, report: Report) -> FileDelivery:
         report("Preparing the audio track…")
         folder = self._workspace.create(request.media.path.stat().st_size)

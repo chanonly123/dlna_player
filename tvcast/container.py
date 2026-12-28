@@ -1,5 +1,6 @@
 """The only place where concrete components are created and connected."""
 import os
+import socket
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,7 +18,7 @@ from .dlna.discovery import DeviceDiscovery, SsdpFinder, VidaaFinder
 from .dlna.renderer import DlnaRenderer
 from .dlna.soap import SoapClient
 from .engine.controller import PlaybackController
-from .engine.inhibitor import sleep_inhibitor
+from .engine.inhibitor import SharedInhibitor, sleep_inhibitor
 from .media.buffering import BufferPolicy
 from .media.ffmpeg import Ffmpeg, find_ffmpeg
 from .media.previews import FramePreviews
@@ -26,6 +27,8 @@ from .media.subtitles import SubtitleExtractor
 from .media.thumbnail import Thumbnailer
 from .ports import Discovery, Prober
 from .serving.server import HttpMediaServer
+from .sharing.library import MediaLibrary, library_name
+from .wake import TvWaker, hardware_address
 
 APP_ID = "tvcast"
 
@@ -59,12 +62,15 @@ class Engine:
     prober: Prober
     thumbnailer: Thumbnailer
     previews: FramePreviews
+    library: MediaLibrary
+    waker: TvWaker
     _server: HttpMediaServer
     _http: aiohttp.ClientSession
     _workspace: Workspace
 
     async def close(self) -> None:
         await self.previews.stop()
+        await self.library.close()
         await self.controller.stop()
         await self._server.close()
         await self._http.close()
@@ -85,14 +91,20 @@ async def build_engine(cache: Path | None = None, ffmpeg_path: str | None = None
         RemuxStrategy(ffmpeg, workspace),
         BurnInStrategy(ffmpeg, SubtitleExtractor(ffmpeg), workspace, BufferPolicy()),
     ])
+    awake = SharedInhibitor(sleep_inhibitor())
+    waker = TvWaker()
     controller = PlaybackController(
         lambda device: CarefulRenderer(DlnaRenderer(device, soap)), planner, server,
-        sleep_inhibitor())
-    discovery = DeviceDiscovery([SsdpFinder(), VidaaFinder()], DescriptionLoader(http))
+        awake.holder(), waker=waker)
+    discovery = DeviceDiscovery([SsdpFinder(), VidaaFinder()], DescriptionLoader(http),
+                                hardware_address)
+    prober = FfmpegProber(ffmpeg)
+    library = MediaLibrary(library_name(socket.gethostname()), prober, planner,
+                           awake.holder(), http)
     previews = FramePreviews(ffmpeg, (cache or cache_dir()) / "previews",
                              lambda: controller.is_busy)
-    return Engine(controller, discovery, FfmpegProber(ffmpeg), Thumbnailer(ffmpeg),
-                  previews, server, http, workspace)
+    return Engine(controller, discovery, prober, Thumbnailer(ffmpeg),
+                  previews, library, waker, server, http, workspace)
 
 
 def remove_stale_workspaces(cache: Path) -> None:

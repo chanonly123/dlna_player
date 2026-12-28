@@ -42,5 +42,9 @@ class DirectStrategy:
         return (not request.tracks.wants_subtitles and not request.needs_bars
                 and audio in (None, request.media.default_audio))
 
+    def kind(self, request: PlayRequest) -> tuple[str, str]:
+        path = request.media.path
+        return path.suffix.lower(), media_type(path)
+
     async def prepare(self, request: PlayRequest, report: Report) -> FileDelivery:
         return FileDelivery(request.media.path)

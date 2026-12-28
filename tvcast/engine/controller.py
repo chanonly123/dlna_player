@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 from ..delivery.planner import DeliveryPlanner
 from ..models import (Device, Phase, PlaybackStatus, PlayRequest, TvCastError, TvState)
-from ..ports import Delivery, MediaServer, Publication, Renderer, SleepInhibitor
+from ..ports import Delivery, MediaServer, Publication, Renderer, SleepInhibitor, Waker
 
 log = logging.getLogger(__name__)
 
@@ -72,8 +72,10 @@ class PlaybackController:
     def __init__(self, make_renderer: Callable[[Device], Renderer], planner: DeliveryPlanner,
                  server: MediaServer, inhibitor: SleepInhibitor,
                  on_status: Callable[[PlaybackStatus], None] = lambda status: None,
-                 timing: Timing = Timing(), clock: Callable[[], float] = time.monotonic):
+                 timing: Timing = Timing(), clock: Callable[[], float] = time.monotonic,
+                 waker: Waker | None = None):
         self._make_renderer = make_renderer
+        self._waker = waker
         self._planner = planner
         self._server = server
         self._inhibitor = inhibitor
@@ -109,6 +111,7 @@ class PlaybackController:
             await self.stop()
             self._has_played = False
             self._device, self._renderer = device, self._make_renderer(device)
+        self._device = device  # the same TV, maybe with more known about it
         return await self._renderer.volume()
 
     async def play(self, request: PlayRequest) -> None:
@@ -216,6 +219,9 @@ class PlaybackController:
         session = None
         self._set(PlaybackStatus(Phase.PREPARING, request.start, request.media.duration,
                                  "Preparing…", request.media.path))
+        wake = None
+        if self._waker:  # meanwhile, in case the TV is asleep
+            wake = asyncio.create_task(self._waker.wake(self._device))
         try:
             await self._inhibitor.acquire()
             await self._freeze(renderer)
@@ -227,6 +233,10 @@ class PlaybackController:
             if self._request.start != request.start:
                 await delivery.prepare_seek(
                     self._request.start, lambda text: self._update(message=text))
+            if wake and not wake.done():
+                self._update(message="Waking the TV…")
+            if wake:
+                await wake  # if it didn't wake, loading says it can't be reached
             await self._show(session, renderer, request.media.path.stem)
             here = 0.0
             while abs(self._request.start - here) > 1:  # it can change while we wait
@@ -244,12 +254,16 @@ class PlaybackController:
             outcome = PlaybackStatus(Phase.FINISHED if finished else Phase.IDLE,
                                      path=request.media.path)
         except asyncio.CancelledError:
+            if wake:
+                wake.cancel()
             # Leave what is on the TV alone: the next playback replaces it, or
             # stop() clears it
             if session and session is not self._on_tv:
                 await undisturbed(self._release(session))
             raise
         except Exception as ex:
+            if wake:
+                wake.cancel()
             known = isinstance(ex, TvCastError)
             text = str(ex) if known else f"Unexpected error: {ex}"
             log.warning("Playback failed: %s", ex, exc_info=not known)

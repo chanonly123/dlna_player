@@ -2,6 +2,8 @@
 import asyncio
 import re
 import socket
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Protocol
 
 from ..models import Device
@@ -78,12 +80,17 @@ class VidaaFinder:
 
 
 class DeviceDiscovery:
-    def __init__(self, finders: list[LocationFinder], loader: DescriptionLoader):
+    def __init__(self, finders: list[LocationFinder], loader: DescriptionLoader,
+                 hardware_address: Callable[[str], Awaitable[str | None]] | None = None):
         self._finders = finders
         self._loader = loader
+        self._hardware_address = hardware_address  # to wake the TV later
 
     async def find(self) -> list[Device]:
         found = await asyncio.gather(*(f.locations() for f in self._finders))
         devices = await asyncio.gather(*map(self._loader.load, set().union(*found)))
-        unique = {d.av_transport_url: d for d in devices if d}
-        return sorted(unique.values(), key=lambda d: (d.name, d.host))
+        unique = list({d.av_transport_url: d for d in devices if d}.values())
+        if self._hardware_address:  # known now, as we just talked to them
+            macs = await asyncio.gather(*(self._hardware_address(d.host) for d in unique))
+            unique = [replace(d, mac=mac) for d, mac in zip(unique, macs)]
+        return sorted(unique, key=lambda d: (d.name, d.host))

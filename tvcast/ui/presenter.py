@@ -1,6 +1,7 @@
 """Connects the window to the engine. No widgets or layout are created here."""
 import sys
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from ..models import Device, MediaInfo, Phase, PlaybackStatus, PlayRequest, Trac
 from ..playlist import Playlist, PlaylistItem
 from ..report import build_report
 from ..settings import Settings, SettingsStore
+from ..sharing.library import SharedVideo
 from .bridge import AsyncBridge
 from .debounce import Debounce
 from .formatting import clock
@@ -45,7 +47,11 @@ class Presenter:
         settings = store.load()
         self._device = settings.device
         self._keep_shape = settings.keep_shape
+        self._sharing = settings.sharing
+        self._library_id = settings.library_id
         window.player.tracks.show_keep_shape(self._keep_shape)
+        window.devices.show_sharing(self._sharing)
+        engine.library.on_event = lambda text: bridge.post(lambda: window.show_notice(text))
         self._playlist = Playlist(settings.items)
         if self._playlist.get(settings.current_id):
             self._playlist.current_id = settings.current_id
@@ -57,6 +63,8 @@ class Presenter:
             self._window.devices.set_devices([self._device], self._device)
             self._choose_device(self._device)
         self._find_devices()
+        if self._sharing:
+            self._start_sharing()
         if (item := self._playlist.current) and item.path.exists():
             self._load(item, play=False)
 
@@ -67,6 +75,8 @@ class Presenter:
         window.devices.report_requested.connect(self._report)
         window.devices.selected.connect(self._choose_device)
         window.devices.refresh_requested.connect(self._find_devices)
+        window.devices.wake_requested.connect(self._wake)
+        window.devices.sharing_changed.connect(self._set_sharing)
         window.playlist.files_added.connect(self._add)
         window.playlist.play_requested.connect(self._open)
         window.playlist.remove_requested.connect(self._remove)
@@ -103,6 +113,12 @@ class Presenter:
                             lambda error: self._devices_found([]))
 
     def _devices_found(self, found: list[Device]) -> None:
+        if self._device:
+            # The same TV, perhaps at a new address: its network card tells
+            same = next((d for d in found if d == self._device), None) or next(
+                (d for d in found if d.mac and d.mac == self._device.mac), None)
+            if same and (same != self._device or same.mac != self._device.mac):
+                self._choose_device(replace(same, mac=same.mac or self._device.mac))
         # Keep the current TV even if it missed this search
         known = found if self._device is None or self._device in found else [self._device, *found]
         self._window.devices.set_devices(known, self._device)
@@ -119,6 +135,29 @@ class Presenter:
         self._bridge.submit(self._controller.select_device(device),
                             self._window.player.show_volume,
                             lambda error: self._window.player.show_volume(None))
+
+    def _wake(self) -> None:
+        device = self._device
+        if not device:
+            self._window.show_notice("Choose a TV first")
+            return
+        if not device.mac:
+            self._window.show_notice(
+                "TV Cast can wake this TV once it has seen it switched on. Turn it on with its "
+                "remote once, then press Find TVs")
+            return
+
+        def done(awake: bool) -> None:
+            if awake:
+                self._window.show_notice("The TV is on")
+                self._find_devices()  # it may have a new address
+            else:
+                self._window.show_notice(
+                    "The TV didn't wake. Turn on Wake on LAN or Wake on Wi-Fi in its network "
+                    "settings, or turn it on with its remote")
+        self._window.show_notice("Waking the TV…")
+        self._bridge.submit(self._engine.waker.wake(device), done,
+                            lambda error: done(False))
 
     def _change_volume(self, level: int) -> None:
         def checked(applied: bool) -> None:
@@ -157,6 +196,40 @@ class Presenter:
     def _reorder(self, ids: list[str]) -> None:
         self._playlist.reorder(ids)
         self._playlist_changed()
+
+    # --- sharing ---------------------------------------------------------
+    def _set_sharing(self, on: bool) -> None:
+        self._sharing = on
+        self._save()
+        if on:
+            self._start_sharing()
+        else:
+            self._bridge.submit(self._engine.library.close())
+            self._window.show_notice("Videos are no longer shared")
+
+    def _start_sharing(self) -> None:
+        library = self._engine.library
+
+        async def start():
+            await library.set_videos(self._shared_videos())
+            await library.start(self._library_id)
+
+        def started(_):
+            text = f"Shared as “{library.name}”. Open it on the TV, in its media or USB app"
+            if sys.platform == "win32":
+                text += ". If Windows asks, allow TV Cast on private networks"
+            self._window.show_notice(text)
+
+        def failed(error: Exception) -> None:
+            self._sharing = False
+            self._window.devices.show_sharing(False)
+            self._save()
+            self._window.show_notice(str(error))
+        self._bridge.submit(start(), started, failed)
+
+    def _shared_videos(self) -> list[SharedVideo]:
+        return [SharedVideo(i.id, i.path, i.tracks, self._keep_shape)
+                for i in self._playlist.items]
 
     def _playlist_changed(self) -> None:
         self._window.playlist.show_playlist(self._playlist)
@@ -345,9 +418,12 @@ class Presenter:
 
     def _save(self) -> None:
         self._saved_at = time.monotonic()
+        if self._sharing:  # unchanged lists are ignored
+            self._bridge.submit(self._engine.library.set_videos(self._shared_videos()))
         try:
             self._store.save(Settings(self._device, self._playlist.items,
-                                      self._playlist.current_id, self._keep_shape))
+                                      self._playlist.current_id, self._keep_shape,
+                                      self._sharing, self._library_id))
         except OSError as ex:
             self._window.show_notice(f"Can't save settings: {ex.strerror}")
 

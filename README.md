@@ -25,6 +25,17 @@ Films that aren't 16:9 are converted while playing, with black bars, because som
 If yours doesn't, turn off **Prevent stretching**. Subtitle files named after the video, such as
 `Film.en.srt`, appear in the subtitle list by themselves.
 
+**Share videos with TVs** lets the TV fetch the videos itself: the playlist appears on the TV
+as “TV Cast (computer name)”, in its media or USB app. Videos that need subtitles, black bars or
+another audio track are converted when the TV opens them, which can take a moment: if the TV
+gives up, press play on it again. Use this if a TV won't play what the app sends it. Jumping in
+a converted video is controlled by the TV, and slower than from the app.
+
+**Turn on TV** wakes the TV over the network, and the app also does this before playing. The TV
+must allow it (Wake on LAN or Wake on Wi-Fi in its network settings), and the app must have
+found it switched on once, to learn its network card's address. That address also lets the
+app find the TV again if its IP address changes.
+
 Each video continues where you left it, with the same audio and subtitles. If something goes
 wrong, **Report a problem…** saves the log of the last day as a text file you can send.
 

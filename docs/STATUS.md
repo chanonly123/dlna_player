@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-12-16. Update this file at the end of every session.
+Last updated: 2026-12-28. Update this file at the end of every session.
 
 ## Now
 
@@ -45,6 +45,9 @@ how to publish it.
 | Windows, from source | All pass (Windows 11, 2026-12-16) | **No** |
 | Windows `.zip` with `TV Cast.exe` | Builds; `TV Cast.exe` opens its window (2026-12-25) | **No** |
 | Keep computer awake | Windows only | No |
+| Share videos with TVs (DLNA media server: TVs browse the playlist and fetch videos) | Yes, browse, fetch, convert, events | **No**. Seen on this network by an SSDP search (2026-12-28) |
+| Wake the TV (Wake-on-LAN), also before playing; find it again by its network card | Yes (fake network) | **No** |
+| "Can't reach the TV" told apart from "the TV doesn't answer" | No | **No** |
 
 ## Next
 
@@ -62,6 +65,14 @@ how to publish it.
 10. [ ] Windows: play on the TV with the `.zip` app (built 2026-12-25), and check the firewall
         question names TV Cast
 11. [ ] Windows: an installer with a Start menu entry, and signing, if the `.zip` is not enough
+12. [ ] A second VIDAA TV at 192.168.31.106 (2026-12-28): every "play" got no answer, and it
+        was unreachable afterwards, even by ping. Retry with it fully on; the log now says which
+        of the two it was. Then try **Share videos with TVs** with it
+13. [ ] Wake the TV: turn on Wake on LAN / Wake on Wi-Fi on the TV, press Find TVs while it's
+        on (the app learns its address), switch it to standby, then press **Turn on TV**
+14. [ ] Sharing: open the shared list on the TV, play a plain film, then one with subtitles,
+        and jump in both. Check whether the TV freezes when a converted video makes it wait
+        (see TV_NOTES: about 5 s of silence)
 
 ### Online subtitle search
 
@@ -96,13 +107,22 @@ file, so playback needs no changes. Searching sends the film's name to the servi
 - Windows can't pause a conversion that is being replaced, so it is stopped instead and redone
   if needed.
 - Duration comes from ffmpeg. If a subtitle track outlasts the video, the seek bar is too long.
+- Sharing: anyone on the network can browse and play the shared playlist, as with any
+  media server. Only one converted video is kept at a time; another one replaces it, and it is
+  deleted after 20 minutes unused. When the TV jumps in a converted video it waits silently
+  while that part is converted, which may freeze the Toshiba (unlike jumps from the app,
+  which pause it first). It uses UDP port 1900 and TCP port 8200 (or any free port).
+- Waking needs the TV's own setting, and works only on the same network. A TV that is fully
+  off (not standby) can't be woken.
 - The bundled ffmpeg is a GPL build. Sharing the app means following the GPL.
 
 ## Decisions
 
 | Decision | Why |
 |---|---|
-| DLNA, not AirPlay | The TV returns 404 for the AirPlay video command pyatv uses |
+| DLNA, not AirPlay | The TV returns 404 for the AirPlay video command pyatv uses. AirPlay 2 video needs Apple's encryption, which open-source senders don't do reliably |
+| Sharing as a media server too, beside sending | Some TVs play what they fetch themselves more reliably than what they are sent |
+| Wake-on-LAN, not VIDAA's remote-control protocol | Standard, needs no pairing or credentials taken from an app |
 | Python and PySide6 | Reuses the proof of concept; same code for Ubuntu and macOS |
 | Parse `ffmpeg -i` | The bundled ffmpeg comes without ffprobe |
 | Draw subtitles into the picture | The TV ignored separate and embedded subtitles |

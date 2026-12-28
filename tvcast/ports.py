@@ -49,6 +49,7 @@ class Delivery(Protocol):
 
 class DeliveryStrategy(Protocol):
     def accepts(self, request: PlayRequest) -> bool: ...
+    def kind(self, request: PlayRequest) -> tuple[str, str]: ...  # suffix and MIME type
     async def prepare(self, request: PlayRequest, report: Report) -> Delivery: ...
 
 
@@ -60,6 +61,11 @@ class Publication(Protocol):
 class MediaServer(Protocol):
     def publish(self, source: ByteSource, suffix: str, client_host: str) -> Publication: ...
     def withdraw(self, publication: Publication) -> None: ...
+
+
+class Waker(Protocol):
+    """Turns a TV on over the network. True once it answers."""
+    async def wake(self, device: Device, report: Report = ...) -> bool: ...
 
 
 class SleepInhibitor(Protocol):

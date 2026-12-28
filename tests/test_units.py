@@ -145,20 +145,25 @@ class Units(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sub/settings.json"
             store = SettingsStore(path)
-            self.assertEqual(store.load(), Settings())
+            fresh = store.load()
+            self.assertEqual(fresh, Settings(library_id=fresh.library_id))
+            self.assertTrue(fresh.library_id.startswith("uuid:"))
             playlist = Playlist()
             item, = playlist.add([Path("/a b.mkv")])
             item.tracks = TrackChoice(1, None, Path("/x.srt"))
             item.position = 754.0
-            saved = Settings(Device("TV", "1.2.3.4", "http://a", None), [item], item.id)
+            saved = Settings(Device("TV", "1.2.3.4", "http://a", None, "aa:bb:cc:dd:ee:ff"),
+                             [item], item.id, sharing=True)
             store.save(saved)
             self.assertEqual(store.load(), saved)
+            self.assertEqual(store.load().device.mac, "aa:bb:cc:dd:ee:ff")
             # A file from before positions were kept
             path.write_text('{"items": [{"path": "/b", "duration": 9, "id": "x", "tracks": '
                             '{"audio": null, "subtitle": null, "subtitle_file": null}}]}')
             self.assertEqual(store.load().items[0].position, 0)
             path.write_text("[broken")
-            self.assertEqual(store.load(), Settings())
+            broken = store.load()
+            self.assertEqual(broken, Settings(library_id=broken.library_id))
 
     def test_where_to_continue(self):
         def resume(position, duration=7200):

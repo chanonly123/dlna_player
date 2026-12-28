@@ -17,6 +17,8 @@ class Device:
     host: str
     av_transport_url: str
     rendering_control_url: str | None = None
+    # Its network card, to wake it. Not part of what makes a TV the same: it's learned later
+    mac: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

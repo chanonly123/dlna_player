@@ -10,7 +10,10 @@ MainWindow ─ Presenter ─ AsyncBridge ─ PlaybackController
                                         ├─ Renderer ........ dlna/ ────────► TV
                                         ├─ DeliveryPlanner . delivery/, media/
                                         ├─ MediaServer ..... serving/ ◄───── TV downloads
-                                        └─ SleepInhibitor
+                                        ├─ Waker ........... wake.py ──────► TV (Wake-on-LAN)
+                                        └─ SleepInhibitor ┐ shared (SharedInhibitor)
+                               MediaLibrary ─────────────┘ sharing/ ◄───── TV browses, downloads
+                                 └─ DeliveryPlanner (the same strategies)
 ```
 
 | Folder | Responsibility |
@@ -19,7 +22,9 @@ MainWindow ─ Presenter ─ AsyncBridge ─ PlaybackController
 | `dlna/` | Finding and controlling TVs |
 | `media/` | Running ffmpeg, reading tracks, subtitles, buffer policy |
 | `delivery/` | Turning a request into something the TV can download |
-| `serving/` | HTTP server and the files it sends |
+| `serving/` | HTTP server and the files it sends (`send` answers byte ranges for both servers) |
+| `sharing/` | DLNA media server: SSDP announcements, description, ContentDirectory, events |
+| `wake.py` | Wake-on-LAN, and reading a TV's network card address from the ARP table |
 | `engine/` | One playback from start to end, and its status |
 | `ui/` | Widgets with no logic; `Presenter` connects them to the engine |
 
