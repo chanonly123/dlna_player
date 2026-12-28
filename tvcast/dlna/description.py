@@ -1,4 +1,5 @@
 """Turns a UPnP description document into a Device."""
+import re
 import xml.etree.ElementTree as ET
 
 import aiohttp
@@ -16,10 +17,12 @@ def parse_description(xml: str, location: str) -> Device | None:
     except ET.ParseError:
         return None
     base = URL(location)
-    name, controls = "", {}
+    name, controls, mac = "", {}, None
     for element in root.iter():
         if local_name(element) == "friendlyName" and not name:
             name = (element.text or "").strip()
+        elif local_name(element) == "modelDescription":
+            mac = mac_in_description(element.text or "")
         elif local_name(element) == "service":
             service = {local_name(c): (c.text or "").strip() for c in element}
             if service.get("controlURL"):
@@ -28,7 +31,18 @@ def parse_description(xml: str, location: str) -> Device | None:
     if AV_TRANSPORT not in controls:
         return None
     return Device(name or base.host, base.host, controls[AV_TRANSPORT],
-                  controls.get(RENDERING_CONTROL))
+                  controls.get(RENDERING_CONTROL), mac)
+
+
+def mac_in_description(text: str) -> str | None:
+    """VIDAA TVs list their network cards there, e.g. macWifi=d40adc474060.
+
+    The one in use is found later in the ARP table; until then, prefer Wi-Fi, which is
+    how a TV that isn't wired is woken."""
+    for key in ("macWifi", "mac", "macEthernet"):
+        if match := re.search(rf"(?m)^\s*{key}=([0-9a-fA-F]{{12}})\s*$", text):
+            return ":".join(match[1][i:i + 2] for i in range(0, 12, 2)).lower()
+    return None
 
 
 class DescriptionLoader:

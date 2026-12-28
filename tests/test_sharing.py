@@ -8,6 +8,7 @@ from pathlib import Path
 import aiohttp
 
 from tvcast.container import build_engine
+from tvcast.dlna.description import mac_in_description, parse_description
 from tvcast.dlna.soap import SoapClient, SoapError, parse_values
 from tvcast.engine.inhibitor import SharedInhibitor
 from tvcast.media.ffmpeg import Ffmpeg, find_ffmpeg
@@ -48,6 +49,19 @@ class WakeUnits(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parse_mac(arp_line(linux, "10.0.0.5")), "aa:bb:cc:00:11:22")
         packet = magic_packet("aa:bb:cc:00:11:22")
         self.assertEqual(packet, b"\xff" * 6 + bytes.fromhex("aabbcc001122") * 16)
+
+    def test_address_in_vidaa_description(self):
+        text = "#CAP#\nmac=cc12288ea310\nmacWifi=d40adc474060\nmacEthernet=cc12288ea310\n"
+        self.assertEqual(mac_in_description(text), "d4:0a:dc:47:40:60")
+        self.assertEqual(mac_in_description("mac=cc12288ea310"), "cc:12:28:8e:a3:10")
+        self.assertIsNone(mac_in_description("A TV"))
+        xml = ('<root xmlns="urn:schemas-upnp-org:device-1-0"><device><friendlyName>hood'
+               f"</friendlyName><modelDescription>{text}</modelDescription><serviceList><service>"
+               "<serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>"
+               "<controlURL>/upnp/control/mingusavtr</controlURL></service></serviceList>"
+               "</device></root>")
+        tv = parse_description(xml, "http://10.0.0.5:18400/MediaServer/rendererdevicedesc.xml")
+        self.assertEqual((tv.name, tv.mac), ("hood", "d4:0a:dc:47:40:60"))
 
     def test_device_is_the_same_whatever_is_known_about_it(self):
         self.assertEqual(Device("TV", "1.2.3.4", "http://a", mac="aa:bb:cc:dd:ee:ff"),

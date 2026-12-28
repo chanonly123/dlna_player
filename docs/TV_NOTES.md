@@ -45,6 +45,16 @@ Observed on 2026-12-15 at 192.168.31.105. The address may change.
   Converted video therefore always gets a 16:9 frame with black bars. The TV also
   stretches originals sent directly (1904x784 MP4, 2026-12-16), so those are converted too.
 
+**Hisense 40A4QE (VIDAA, AirPlay source version 377.40), 2026-12-28.** Four on the network,
+e.g. "hood" at 192.168.31.123 (was 192.168.31.106 earlier that day).
+- The DLNA renderer is on port **18400**, not 38400, with the same paths (`/MediaServer/rendererdevicedesc.xml`,
+  `/upnp/control/mingusavtr`). Other open ports: 3366, 3367, 7000 (AirPlay), 11669, 11679, 36669.
+- No SSDP answers reached this Windows computer, so only the port scan finds them.
+- Their description's `modelDescription` lists `mac=`, `macWifi=` and `macEthernet=`.
+- They browsed the app's shared library by themselves (read its description).
+- AirPlay `/info` gives the name and model; features lack bit 0 (the older video command), so
+  AirPlay can't play video on them with open-source tools either.
+
 **AirPlay**
 - Pairing works, but `/play` returns 404. Only Apple's newer method seems supported.
 

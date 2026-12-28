@@ -65,9 +65,9 @@ how to publish it.
 10. [ ] Windows: play on the TV with the `.zip` app (built 2026-12-25), and check the firewall
         question names TV Cast
 11. [ ] Windows: an installer with a Start menu entry, and signing, if the `.zip` is not enough
-12. [ ] A second VIDAA TV at 192.168.31.106 (2026-12-28): every "play" got no answer, and it
-        was unreachable afterwards, even by ping. Retry with it fully on; the log now says which
-        of the two it was. Then try **Share videos with TVs** with it
+12. [ ] Hisense 40A4QE "hood" (2026-12-28): it wasn't listed because its DLNA port is 18400,
+        which the search now also tries (see TV_NOTES). Play on it from the app, and try
+        **Share videos with TVs**
 13. [ ] Wake the TV: turn on Wake on LAN / Wake on Wi-Fi on the TV, press Find TVs while it's
         on (the app learns its address), switch it to standby, then press **Turn on TV**
 14. [ ] Sharing: open the shared list on the TV, play a plain film, then one with subtitles,

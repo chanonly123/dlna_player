@@ -11,7 +11,7 @@ from ..network import local_address_for
 from .description import DescriptionLoader
 
 SSDP = ("239.255.255.250", 1900)
-VIDAA_PORT = 38400
+VIDAA_PORTS = (38400, 18400)  # Toshiba 43C450ME; Hisense 40A4QE (2026-12-28)
 VIDAA_PATH = "/MediaServer/rendererdevicedesc.xml"
 
 
@@ -55,7 +55,7 @@ class SsdpFinder:
 
 
 class VidaaFinder:
-    """Hisense/Toshiba VIDAA TVs may ignore SSDP, so try their fixed port."""
+    """Hisense/Toshiba VIDAA TVs may ignore SSDP, so try their fixed ports."""
 
     def __init__(self, timeout: float = 1.0):
         self._timeout = timeout
@@ -65,14 +65,14 @@ class VidaaFinder:
             prefix = local_address_for(SSDP[0]).rpartition(".")[0]
         except OSError:
             return set()
-        hosts = [f"{prefix}.{n}" for n in range(1, 255)]
-        is_open = await asyncio.gather(*(self._is_open(h) for h in hosts))
-        return {f"http://{h}:{VIDAA_PORT}{VIDAA_PATH}" for h, ok in zip(hosts, is_open) if ok}
+        places = [(f"{prefix}.{n}", port) for n in range(1, 255) for port in VIDAA_PORTS]
+        is_open = await asyncio.gather(*(self._is_open(*place) for place in places))
+        return {f"http://{h}:{port}{VIDAA_PATH}" for (h, port), ok in zip(places, is_open) if ok}
 
-    async def _is_open(self, host: str) -> bool:
+    async def _is_open(self, host: str, port: int) -> bool:
         try:
             async with asyncio.timeout(self._timeout):
-                _, writer = await asyncio.open_connection(host, VIDAA_PORT)
+                _, writer = await asyncio.open_connection(host, port)
             writer.close()
             return True
         except (OSError, TimeoutError):
@@ -92,5 +92,5 @@ class DeviceDiscovery:
         unique = list({d.av_transport_url: d for d in devices if d}.values())
         if self._hardware_address:  # known now, as we just talked to them
             macs = await asyncio.gather(*(self._hardware_address(d.host) for d in unique))
-            unique = [replace(d, mac=mac) for d, mac in zip(unique, macs)]
+            unique = [replace(d, mac=mac or d.mac) for d, mac in zip(unique, macs)]
         return sorted(unique, key=lambda d: (d.name, d.host))
