@@ -49,7 +49,10 @@ Observed on 2026-12-15 at 192.168.31.105. The address may change.
 e.g. "hood" at 192.168.31.123 (was 192.168.31.106 earlier that day).
 - The DLNA renderer is on port **18400**, not 38400, with the same paths (`/MediaServer/rendererdevicedesc.xml`,
   `/upnp/control/mingusavtr`). Other open ports: 3366, 3367, 7000 (AirPlay), 11669, 11679, 36669.
-- No SSDP answers reached this Windows computer, so only the port scan finds them.
+- They do answer SSDP. On the Windows computer, nothing was found at first because Windows
+  sent multicast through a Wi-Fi Direct adapter ("Local Area Connection*", 169.254.x.x,
+  metric 25 against Wi-Fi's 45), and the port scan used that route to pick the network
+  (it scanned 127.0.0.x). Both now use the computer's real addresses (`lan_addresses`).
 - Their description's `modelDescription` lists `mac=`, `macWifi=` and `macEthernet=`.
 - They browsed the app's shared library by themselves (read its description).
 - AirPlay `/info` gives the name and model; features lack bit 0 (the older video command), so

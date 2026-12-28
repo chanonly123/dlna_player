@@ -7,7 +7,7 @@ import re
 import socket
 from collections.abc import Callable
 
-from ..network import local_address_for
+from ..network import lan_addresses, local_address_for
 
 log = logging.getLogger(__name__)
 
@@ -101,14 +101,7 @@ class SsdpAdvertiser:
 
     @staticmethod
     def _interfaces() -> list[str]:
-        found = {"0.0.0.0"}
-        try:
-            found.add(local_address_for(GROUP))
-            found |= {info[4][0] for info in socket.getaddrinfo(
-                socket.gethostname(), None, socket.AF_INET)}
-        except OSError:
-            pass
-        return sorted(a for a in found if not a.startswith("127."))
+        return ["0.0.0.0", *lan_addresses()]  # not where Windows routes multicast by default
 
     async def _announce_now_and_then(self) -> None:
         while True:

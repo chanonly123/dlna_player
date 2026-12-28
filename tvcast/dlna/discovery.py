@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from ..models import Device
-from ..network import local_address_for
+from ..network import lan_addresses
 from .description import DescriptionLoader
 
 SSDP = ("239.255.255.250", 1900)
@@ -39,18 +39,34 @@ class SsdpFinder:
         message = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
                    'MAN: "ssdp:discover"\r\nMX: 2\r\n'
                    "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n").encode()
-        transport = None
+        # One socket per network: the default route for multicast can be the wrong one
+        loop = asyncio.get_running_loop()
+        transports, found = [], set()
         try:
-            transport, protocol = await asyncio.get_running_loop().create_datagram_endpoint(
-                _SsdpProtocol, family=socket.AF_INET)
+            for address in lan_addresses() or ["0.0.0.0"]:
+                try:
+                    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    sock.bind((address, 0))
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF,
+                                    socket.inet_aton(address))
+                    sock.setblocking(False)
+                    transport, protocol = await loop.create_datagram_endpoint(
+                        _SsdpProtocol, sock=sock)
+                    transports.append((transport, protocol))
+                except OSError:
+                    continue
             for _ in range(2):
-                transport.sendto(message, SSDP)
+                for transport, _protocol in transports:
+                    try:
+                        transport.sendto(message, SSDP)
+                    except OSError:
+                        pass
                 await asyncio.sleep(self._wait / 2)
-            return protocol.found
-        except OSError:
-            return set()
+            for _transport, protocol in transports:
+                found |= protocol.found
+            return found
         finally:
-            if transport:
+            for transport, _protocol in transports:
                 transport.close()
 
 
@@ -61,11 +77,9 @@ class VidaaFinder:
         self._timeout = timeout
 
     async def locations(self) -> set[str]:
-        try:
-            prefix = local_address_for(SSDP[0]).rpartition(".")[0]
-        except OSError:
-            return set()
-        places = [(f"{prefix}.{n}", port) for n in range(1, 255) for port in VIDAA_PORTS]
+        prefixes = dict.fromkeys(a.rpartition(".")[0] for a in lan_addresses()[:3])
+        places = [(f"{prefix}.{n}", port) for prefix in prefixes
+                  for n in range(1, 255) for port in VIDAA_PORTS]
         is_open = await asyncio.gather(*(self._is_open(*place) for place in places))
         return {f"http://{h}:{port}{VIDAA_PATH}" for (h, port), ok in zip(places, is_open) if ok}
 

@@ -63,6 +63,13 @@ class WakeUnits(unittest.IsolatedAsyncioTestCase):
         tv = parse_description(xml, "http://10.0.0.5:18400/MediaServer/rendererdevicedesc.xml")
         self.assertEqual((tv.name, tv.mac), ("hood", "d4:0a:dc:47:40:60"))
 
+    def test_networks_to_search(self):
+        from tvcast.network import is_usable, lan_addresses
+        self.assertTrue(is_usable("192.168.31.112"))
+        for address in ("127.0.0.1", "169.254.139.123", "0.0.0.0", "239.255.255.250", "x"):
+            self.assertFalse(is_usable(address), address)
+        self.assertTrue(all(map(is_usable, lan_addresses())))
+
     def test_device_is_the_same_whatever_is_known_about_it(self):
         self.assertEqual(Device("TV", "1.2.3.4", "http://a", mac="aa:bb:cc:dd:ee:ff"),
                          Device("TV", "1.2.3.4", "http://a"))
