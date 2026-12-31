@@ -68,7 +68,13 @@ yet.
 1. Change `__version__` in `tvcast/__init__.py`
 2. Run the tests, then build with a public `--maintainer` contact
 3. Install the package on a clean system and play a video
-4. Publish it together with the matching source code. The GPL requires offering the source,
+4. Publish a GitHub release with a tag such as `v0.2.0`. The `Release packages` workflow
+   (`.github/workflows/release.yml`) then builds the Windows `.zip`, the Linux `.deb` and the
+   macOS `.dmg` (Apple processors, not signed) on GitHub and attaches them to the release,
+   named after the tag without the `v`. Set the repository variable `DEB_MAINTAINER` to a
+   public contact, `Name <email>`, for the `.deb`. For a release that already exists, run the
+   workflow by hand from the Actions tab and give its tag
+5. Publish it together with the matching source code. The GPL requires offering the source,
    including ffmpeg's; `packaging/copyright`, `copyright-macos` and `copyright-windows` list
    where each part comes from
 

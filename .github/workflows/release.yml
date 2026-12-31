@@ -1,0 +1,64 @@
+# Builds the app for Windows, Linux and macOS and attaches the packages to a GitHub release.
+# Runs when a release is published, or by hand for an existing release (Actions › Run workflow).
+name: Release packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the existing release to attach the packages to
+        required: true
+
+permissions:
+  contents: write  # to upload to the release
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false  # one failing system shouldn't stop the others
+      matrix:
+        include:
+          - os: windows-latest
+            build: python packaging/build_windows.py --version "$VERSION"
+            package: dist/tvcast_*_windows_x64.zip
+          - os: ubuntu-latest
+            # DEB_MAINTAINER: a repository variable with a public contact, "Name <email>"
+            build: >-
+              python packaging/build_deb.py --version "$VERSION"
+              ${DEB_MAINTAINER:+--maintainer "$DEB_MAINTAINER"}
+            package: dist/tvcast_*_amd64.deb
+          - os: macos-latest  # Apple processors
+            build: python packaging/build_macos.py --version "$VERSION"
+            package: dist/tvcast_*_macos_*.dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      DEB_MAINTAINER: ${{ vars.DEB_MAINTAINER }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Libraries Qt needs to open its window offscreen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Build
+        shell: bash
+        run: |
+          VERSION="${TAG#v}"
+          ${{ matrix.build }}
+
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" ${{ matrix.package }} --clobber
