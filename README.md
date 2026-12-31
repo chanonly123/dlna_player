@@ -11,7 +11,25 @@ The video plays on the TV; the window is the remote control.
 | Right, Left | Jump 10 seconds forward or back |
 | Hover over the seek bar | Preview that moment |
 
-## Run
+## Download
+
+Get the file for your computer from the
+[latest release](https://github.com/chanonly123/dlna_player/releases/latest). Each one contains
+its own Python, Qt and ffmpeg, so nothing else needs installing.
+
+| Computer | File | Then |
+|---|---|---|
+| Windows 10 or newer, 64-bit | `tvcast_VERSION_windows_x64.zip` | Unzip it anywhere and start `TV Cast.exe` in the `TV Cast` folder |
+| Ubuntu 22.04 or newer, Intel/AMD | `tvcast_VERSION_amd64.deb` | `sudo apt install ./tvcast_VERSION_amd64.deb`, then start TV Cast from the apps |
+| Mac with an Apple processor, macOS 14.4 or newer | `tvcast_VERSION_macos_arm64.dmg` | Open it and drag TV Cast to Applications |
+
+The builds aren't signed yet, so the first start shows a warning:
+
+- **Windows:** "Windows protected your PC". Choose **More info › Run anyway**.
+- **macOS:** the app is blocked. Open System Settings › Privacy & Security and choose
+  **Open Anyway** next to TV Cast.
+
+## Run from source
 
 ```bash
 python3 -m venv .venv                      # needs python3-venv
