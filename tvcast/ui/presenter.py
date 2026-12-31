@@ -119,8 +119,14 @@ class Presenter:
                 (d for d in found if d.mac and d.mac == self._device.mac), None)
             if same and (same != self._device or same.mac != self._device.mac):
                 self._choose_device(replace(same, mac=same.mac or self._device.mac))
-        # Keep the current TV even if it missed this search
-        known = found if self._device is None or self._device in found else [self._device, *found]
+        known = found
+        if self._device is not None and self._device not in found:
+            if (not found or self._device.mac
+                    or self._controller.status.phase.is_active):
+                # The search may have failed; it can be woken; or it's playing
+                known = [self._device, *found]
+            else:
+                self._forget_device()
         self._window.devices.set_devices(known, self._device)
         self._window.devices.set_searching(
             False, "" if known else NO_TV)
@@ -135,6 +141,13 @@ class Presenter:
         self._bridge.submit(self._controller.select_device(device),
                             self._window.player.show_volume,
                             lambda error: self._window.player.show_volume(None))
+
+    def _forget_device(self) -> None:
+        """The chosen TV wasn't found and can't be woken: stop offering it."""
+        self._device = None
+        self._save()
+        self._bridge.submit(self._controller.forget_device(),
+                            failed=lambda error: None)
 
     def _wake(self) -> None:
         device = self._device

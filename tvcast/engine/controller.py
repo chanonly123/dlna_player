@@ -114,6 +114,13 @@ class PlaybackController:
         self._device = device  # the same TV, maybe with more known about it
         return await self._renderer.volume()
 
+    async def forget_device(self) -> None:
+        """No TV chosen any more."""
+        if self._device is not None:
+            await self.stop()
+            self._device = self._renderer = None
+            self._has_played = False
+
     async def play(self, request: PlayRequest) -> None:
         if not self._renderer:
             raise TvCastError("Choose a TV first")

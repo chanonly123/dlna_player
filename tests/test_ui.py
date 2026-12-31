@@ -92,6 +92,34 @@ class Window(unittest.TestCase):
         self.window.playlist.remove_requested.emit([i.id for i in items])
         self.assertEqual(self.presenter._playlist.items, [])
 
+    def test_search_drops_tvs_that_are_gone(self):
+        from dataclasses import replace
+        tv = self.engine.discovery.devices[0]
+        self.until(lambda: self.presenter._device == tv)
+        gone = replace(tv, name="Old TV", av_transport_url="http://192.0.2.9:1/av")
+        sleeping = replace(gone, name="Asleep", mac="aa:bb:cc:dd:ee:ff")
+        box = self.window.devices._box
+        names = lambda: [box.itemText(i) for i in range(box.count())]
+
+        other = replace(tv, name="Other TV", av_transport_url="http://192.0.2.8:1/av")
+        self.engine.discovery.devices = [tv, other]  # two, so neither is chosen for us
+
+        self.presenter._choose_device(gone)
+        self.window.devices.refresh_requested.emit()
+        self.until(lambda: self.presenter._device is None)
+        self.assertEqual(names(), [f"Fake TV ({tv.host})", f"Other TV ({tv.host})"])
+        self.assertIsNone(self.store.load().device)
+
+        self.presenter._choose_device(sleeping)  # can be woken, so it stays
+        self.window.devices.refresh_requested.emit()
+        self.until(lambda: box.count() == 3)
+        self.assertEqual(self.presenter._device, sleeping)
+
+        self.engine.discovery.devices = []  # nothing answered: keep the choice
+        self.window.devices.refresh_requested.emit()
+        self.until(lambda: box.count() == 1)
+        self.assertEqual(self.presenter._device, sleeping)
+
     def test_arrow_keys(self):
         self.tv.length, self.tv.rate = 600, 0.1  # nearly still
         self.until(lambda: self.window.player._volume.isEnabled())
