@@ -55,14 +55,14 @@ On Ubuntu:
 
 ```bash
 python3 packaging/build_deb.py
-sudo apt install ./dist/tvcast_0.1.0_amd64.deb
+sudo apt install ./dist/tvcast_0.2.0_amd64.deb
 ```
 
 On a Mac, then drag TV Cast to Applications:
 
 ```bash
 python3 packaging/build_macos.py
-open dist/tvcast_0.1.0_macos_arm64.dmg
+open dist/tvcast_0.2.0_macos_arm64.dmg
 ```
 
 On Windows, then unzip it anywhere and start `TV Cast.exe`:

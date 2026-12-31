@@ -4,7 +4,7 @@ Last updated: 2026-12-28. Update this file at the end of every session.
 
 ## Now
 
-Version 0.1.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. On
+Version 0.2.0 runs from source and builds as a standalone `.deb` and a macOS `.dmg`. On
 Windows it runs from source and its tests pass; the Windows `.zip` builds and its app starts
 (see Next). Next: **install the packages and use them**, then decide
 how to publish it.
